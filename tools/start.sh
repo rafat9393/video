@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The whole start of the work in one command: the tools, and all that the step in hand goes on from.
+#
+#   bash tools/start.sh <video-id> <text.txt>        # a new video
+#   bash tools/start.sh <video-id, or its .zip>      # one that was begun
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
+bash "$HERE/install_tools.sh" | grep -v "^ok\|^$"
+if [ $# -gt 1 ]; then python3 "$HERE/stage.py" new "$1" "$2"; else python3 "$HERE/stage.py" open "${1:?a video-id}"; fi
