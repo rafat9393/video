@@ -25,7 +25,7 @@ moves less than what is near when the camera moves. What is added later stands b
   {"swap": "old-guard", "to": "old-guard-angry", "at": 4.2}
   {"remove": "old-guard", "at": "L01-04"}
   {"sound": "<what is heard>", "at": 2.1}
-  {"cmd": "layer.setTrackMatte", "params": {"layers": ["@haze"], "matte": "@old-guard"}}
+  {"cmd": "layer.setSwitch", "params": {"layers": ["@old-guard"], "switch": "motionBlur", "value": true}}
 
 add     an element of «العناصر». "size": px of its longer side. With no place, a place fills the frame, and a thing cut out of this scene's picture
         stands where it was in it. "anchor": the point of it that x, y are of, and that it turns and grows about, [0.5, 1] its middle at the foot.
@@ -39,8 +39,8 @@ images.py grid <video> C01 <name> --made; its depth is from that one.
 light   Point, Spot, Parallel, Ambient. Once there is one, what stands is lit by the lights alone. "aim": [x, y, depth]; "values": the rest it takes.
 camera  how it stands before it moves: x, y (what of the frame is in the middle), zoom, roll, tilt, turn; "aperture": the blur, in px, of what is
         very far from the depth in "focus"; 0 is sharp all over.
-effect, style   on one thing, a list of them, or the "scene" with all in it. Their names and values: tools/commands.py effects <word>, and
-        commands.py effectcraft layer.style.; a point is [x, y] as parts of the picture's width and height.
+effect, style   on one thing, a list of them, or (an effect) the "scene" with all in it. Their names and values: tools/commands.py effects <word>, and
+        commands.py styles <name>; a point is [x, y] as parts of the picture's width and height.
 act     what an element does by itself (tools/act.py), from then on, or "until"; then it stays as the act left it.
 swap    another element takes its place, its scale and its motion.
 move    "to", where it ends, "by", how far it goes, "from", where it starts; "ease": inOut (default), in, out, linear, hold. A thing: x, y, scale (1, as it
@@ -78,7 +78,7 @@ def built(scene, fx, out: Path):
         return None, [f"{scene.id} line {n}: {why}" if n else f"{scene.id}: {why}" for n, why in plan.errors]
     out.mkdir(parents=True, exist_ok=True)
     for x in out.iterdir():      # all but the sheets, which say what is as it was
-        shutil.rmtree(x) if x.is_dir() else x.unlink() if x.name not in ("look.png", "motion.png") else None
+        shutil.rmtree(x) if x.is_dir() else x.unlink() if x.name not in ("look.png", "motion.png", "still.png") else None
     b, fails = Builder(plan, fx, out), []
     b.build()
     for n, e in b.refused:
@@ -164,7 +164,7 @@ def bare(b, out: Path) -> list[str]:
         if hole.mean() > EMPTY:
             y, x = np.argwhere(hole).mean(0)
             side = "left" if x < w * 0.35 else "right" if x > w * 0.65 else "top" if y < h * 0.35 else "bottom" if y > h * 0.65 else "middle"
-            fails.append(f"at {f / FPS:.2f} s the frame is not full, at its {side} ({hole.mean():.0%}): a larger place, or the camera stays nearer to its middle")
+            fails.append(f"at {f / FPS:.2f} s the frame is not full, at its {side} ({hole.mean():.1%}): a larger place, or the camera stays nearer to its middle")
             break
     return fails
 
@@ -176,8 +176,11 @@ def drawn(b, out: Path) -> list[Path]:
     sc, plan = b.p.scene, b.p
     given = pictures.find(sc.video / "chapters" / sc.cid / "images", sc.id)
     tiles = [sheets.Tile(sheets.small(pictures.framed(pictures.read(given)), 640), f"{sc.id}, its picture")] if given else []
-    tiles += [sheets.Tile(sheets.small(frame(b, f, out / "m.png", 640), 640, safe=True), f"{sc.id}  {f / FPS:.2f} s") for f in plan.moments(8 if given else 9)]
+    moments = plan.moments(8 if given else 9)
+    tiles += [sheets.Tile(sheets.small(frame(b, f, out / "m.png", 640), 640, safe=True), f"{sc.id}  {f / FPS:.2f} s") for f in moments]
     (out / "m.png").unlink()
+    texts = [f for i in plan.items.values() if i.kind == "text" for f in plan.reads(i)[-1:]]
+    frame(b, max(texts) if texts else moments[len(moments) // 2], out / "still.png")
     from lib.script import script_of
     lines = script_of(sc.video).lines
     said = [" ".join(lines[x].text for x in sc.lines), f"التحول: {field(plan.chapter.card(sc.id), 'التحول') or ''}"]
@@ -187,6 +190,20 @@ def drawn(b, out: Path) -> list[Path]:
     step = max(1, round(b.frames / 36))
     b.fx.tool("render_frame", comp=b.comp, times=[f / FPS for f in range(0, b.frames, step)][:64], columns=6, max_side=320, path=str(out / "motion.png"), inline=False)
     return [look, out / "motion.png"]
+
+
+def board(video, cid: str, file: Path) -> int:
+    """The chapter's scenes, each beside its picture, for their gate."""
+    from lib import chapters, pictures, sheets
+    from lib.script import script_of
+    lines, rows = script_of(video).lines, []
+    for s in chapters.scenes(video, cid):
+        given = pictures.find(video / "chapters" / cid / "images", s.id)
+        pair = [sheets.Tile(sheets.small(pictures.framed(pictures.read(given)), 900), f"{s.id}، صورته")] if given else []
+        pair.append(sheets.Tile(sheets.small(pictures.read(folder(s) / "still.png"), 900), f"{s.id}، كما رُكّب"))
+        rows.append(sheets.under(sheets.grid(pair, 2), [" ".join(lines[x].text for x in s.lines)], 22))
+    sheets.together(f"the scenes of {cid}, each beside its picture", sheets.pages(rows, file, 3))
+    return 0
 
 
 def folder(scene) -> Path:
@@ -207,7 +224,7 @@ def look(video, a) -> int:
                 if b:
                     seen += drawn(b, out)
                 if not wrong:
-                    (out / "looked.txt").write_text(b.p.digest(), encoding="utf-8")
+                    keep(scene, looked=b.p.digest())
             except (Refused, paths.Fail) as e:
                 wrong = [f"{scene.id}: {e}"]
         fails += wrong
@@ -217,22 +234,37 @@ def look(video, a) -> int:
     return 1 if fails else 0
 
 
-def looked(scene) -> str:
-    """Why a scene is not one that was looked at as it is now, or nothing."""
+def kept(scene) -> dict:
+    """scene.json: what the scene was made of when it was last looked at, and when it was last rendered."""
+    file = scene.dir / "scene.json"
+    return json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+
+
+def keep(scene, **said) -> None:
+    (scene.dir / "scene.json").write_text(json.dumps({**kept(scene), **said}), encoding="utf-8")
+
+
+def against(scene, what: str, why: str) -> str:
     from lib.scene import Plan
-    plan, kept = Plan(scene), folder(scene) / "looked.txt"
+    plan = Plan(scene)
     if plan.errors:
         return f"{scene.id} line {plan.errors[0][0]}: {plan.errors[0][1]}"
-    return "" if kept.is_file() and kept.read_text(encoding="utf-8") == plan.digest() else f"{scene.id}: not built and checked as it is now: scene.py look"
+    return "" if kept(scene).get(what) == plan.digest() else f"{scene.id}: {why}"
+
+
+def unlooked(scene) -> str:
+    """Why a scene is not one that was built and checked as it is now, or nothing."""
+    return against(scene, "looked", f"not built and checked as it is now: scene.py look {scene.video} {scene.id}")
+
+
+def changed(scene) -> str:
+    """Why a scene was not rendered as it is now, or nothing, wherever its movie is."""
+    return against(scene, "rendered", f"not rendered as it is now: scene.py render {scene.video} {scene.cid}")
 
 
 def rendered(scene) -> str:
-    """Why a scene's movie is not of the scene as it is now, or nothing."""
-    from lib.scene import Plan
-    kept = scene.dir / "scene.json"
-    said = json.loads(kept.read_text(encoding="utf-8")) if kept.is_file() else {}
-    plan = Plan(scene)
-    return "" if scene.movie.is_file() and not plan.errors and said.get("of") == plan.digest() else f"{scene.id}: not rendered as it is now: scene.py render"
+    """Why a scene has no movie of it as it is now, or nothing."""
+    return changed(scene) or ("" if scene.movie.is_file() else f"{scene.id}: its movie is not here: scene.py render {scene.video} {scene.cid}")
 
 
 def movie(scene) -> list[str]:
@@ -250,8 +282,7 @@ def movie(scene) -> list[str]:
         if not new.is_file() or (n := media.frames(new)) != scene.frames:
             return [f"{scene.id}: EffectCraft wrote {n if new.is_file() else 'no'} frames of {scene.frames}: {json.dumps(said, ensure_ascii=False)[:600]}"]
         new.replace(scene.movie)
-        (out / "looked.txt").write_text(b.p.digest(), encoding="utf-8")
-        (scene.dir / "scene.json").write_text(json.dumps({"of": b.p.digest(), "frames": scene.frames}), encoding="utf-8")
+        keep(scene, looked=b.p.digest(), rendered=b.p.digest())
     for x in out.iterdir():      # what was laid out for EffectCraft is made again when it is needed
         shutil.rmtree(x) if x.is_dir() else None
     return []

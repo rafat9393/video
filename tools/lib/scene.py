@@ -267,7 +267,10 @@ class Plan:
     def _move(self, n: int, d: dict) -> None:
         if not (track := self.names.get(d["move"])):
             raise ValueError(f"nothing named {d['move']}; there are {', '.join(self.names)}")
-        track.move(*motion.moved(d, self.scene.second, FPS))
+        said = motion.moved(d, self.scene.second, FPS)
+        if any(e["name"] == d["move"] for e in self.effects) and (new := [k for part in said[2:5] for k in part if k not in track.rest]):
+            raise ValueError(f'{", ".join(dict.fromkeys(new))}: what a move changes in an effect or a style stands in its "values" first')
+        track.move(*said)
 
     # ---------- what is made of it ----------
 

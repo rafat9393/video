@@ -51,6 +51,7 @@ def sheet(video: Path, a) -> int:
     from lib import pictures, sheets
     from lib.script import plan_of
     plan, folder, tiles, fails = plan_of(video, a.chapter), video / "chapters" / a.chapter / "images", [], []
+    pictures.lighter(folder)
     for s in plan.scenes:
         if file := pictures.find(folder, s.id):
             tiles.append(sheets.Tile(sheets.small(pictures.framed(pictures.read(file)), 760, safe=True), s.id))
@@ -83,6 +84,9 @@ def cut(video: Path, a) -> int:
     if (a.outline or a.without or a.edge) and len(a.names) != 1:
         raise paths.Fail("--outline, --without and --edge are of one element")
     drawn, without = ([cutting.outline(x) for x in given or []] for given in (a.outline, a.without))
+    pictures.lighter(video / "chapters" / a.chapter / "images")
+    for name in rows:
+        pictures.lighter(library.folder(video, name))
     wanted, asked = {}, {}      # each element with its outlines, once they are known; and what SAM 3 is asked for in each picture
     for name in a.names or rows:
         try:

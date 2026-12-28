@@ -27,6 +27,7 @@ def check(video) -> int:
     from lib.script import colour, field, filled, script_of
     file, folder = paths.newest(video / "style", "style"), video / "style"
     text, version, fails, seen = file.read_text(encoding="utf-8"), paths.version(file), [], []
+    pictures.lighter(folder)
     looks = {n: pictures.find(folder, f"look-{n}") for n in range(1, 5)}
     fails += [f"look-{n}: no picture in {folder}" for n, f in looks.items() if not f]
     looks = {n: pictures.framed(pictures.read(f)) for n, f in looks.items() if f}

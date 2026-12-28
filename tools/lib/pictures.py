@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
@@ -10,6 +11,7 @@ from lib import sheets
 from lib.frame import H, W
 from lib.paths import Fail
 
+NAMES = re.compile(r"S\d{2}-\d{2}|look-\d|source")
 KINDS = (".png", ".jpg", ".jpeg", ".webp")
 
 
@@ -19,6 +21,17 @@ def find(folder: Path, name: str) -> Path | None:
     if len(found) > 1:
         raise Fail(f"{' and '.join(f.name for f in found)} in {folder}: one of them is {name}, the other goes")
     return found[0] if found else None
+
+
+def lighter(folder: Path) -> None:
+    """Every picture of a folder that was given as a png and has no transparency becomes a jpg of the highest quality, a sixth as large: a video
+    has over a hundred of them, and its one file goes from hand to hand."""
+    for file in folder.glob("*.png"):
+        with Image.open(file) as im:
+            if im.size[0] < 400 or "A" in im.getbands() or "transparency" in im.info or not NAMES.fullmatch(file.stem):
+                continue
+            im.convert("RGB").save(file.with_suffix(".jpg"), quality=95, subsampling=0)
+        file.unlink()
 
 
 def read(file: Path) -> Image.Image:
