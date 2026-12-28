@@ -94,7 +94,6 @@ class Voice:
 def timeline(video: Path) -> tuple[dict[str, Placed], list[Voice], dict[str, int]]:
     """Every scene at its time, every file of the voice, and the frame at which each chapter starts."""
     from lib import chapters
-    from lib.frame import FPS
     from lib.script import script_of
     from lib.media import duration
     scenes, voices, starts, at = {}, [], {}, 0

@@ -58,7 +58,7 @@ def check(video) -> int:
         raise paths.Fail(f"no {source}: the text that the script is made from")
     if not script.rows:
         raise paths.Fail(f"no lines in {script.path}: under «### C01: <title>», a row looks like | L01-01 | <line> | نص |")
-    text, seen = source.read_text(encoding="utf-8-sig"), []
+    text = source.read_text(encoding="utf-8-sig")
     if not filled(script.title, 1):
         fails.append("title: «عنوان الفيديو» is empty")
     if list(script.chapters) != [f"C{i:02d}" for i in range(1, len(script.chapters) + 1)]:
