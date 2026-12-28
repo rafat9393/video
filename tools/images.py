@@ -3,18 +3,18 @@
 
   python3 tools/images.py sheet <video> C01                     # the chapter's scenes, each in one picture, side by side
   python3 tools/images.py cut   <video> C01                     # makes every element of «العناصر» that is not made of its picture as it is now
-  python3 tools/images.py cut   <video> C01 old-guard           # this one again, after another word in its row
+  python3 tools/images.py cut   <video> C01 <name>           # this one again, after another word in its row
         --edge 14                 px on each side of its outline that may be partly it: more for hair, fur and smoke
         --outline "x,y x,y …"     its outline drawn by hand, on its picture's own pixels; more than once for one of several pieces
         --without "x,y x,y …"     what inside its outline is not it; more than once
   python3 tools/images.py grid  <video> C01 S01-02              # a scene's picture under a grid numbered in its own pixels
-  python3 tools/images.py grid  <video> C01 old-guard           # the picture that an element is cut out of; --made: the element itself
+  python3 tools/images.py grid  <video> C01 <name>           # the picture that an element is cut out of; --made: the element itself
         --at 320,100,400,300      a part of it, larger: left, top, width, height
 
 The files, as they are given (png, jpg or webp): chapters/C01/images/S01-01 …, a picture for each scene; elements/<name>/source for each element
 that has a picture of its own. A place is taken whole. A thing on a flat green or blue ground is cut by its ground, one with a transparent ground
-is taken as it is, and any other by SAM 3, which is asked for the word in its row: «soldier» is all the soldiers in the picture, «soldier 2» the
-second from the left.
+is taken as it is, and any other by SAM 3, which is asked for the word in its row: «man» is all the men in the picture, «man 2» the second
+from the left.
 """
 from __future__ import annotations
 

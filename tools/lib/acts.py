@@ -253,7 +253,6 @@ class Act:
             return ({"x": round(x, 3), "y": round(y, 3), "sx": round(max(size, 0.001), 5), "sy": round(max(size, 0.001), 5), "rotation": round(float(np.degrees(np.arctan2(m[1], m[0]))), 4)},
                     [tuple(round(v, 3) for v in motion.put(m, px + t.at("x", f), py + t.at("y", f))) for px, py, t in p.pins.values()])
         was, bent = stands(0)
-        still = [p.track.rest | {"x": 0, "y": 0}]
         a.run("element.set_transform", **was)
         ids = []
         if p.pins:

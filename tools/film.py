@@ -28,6 +28,7 @@ from lib import paths, record
 
 LONGEST = 6 * 3600      # s: an export on a machine with no graphics card
 NAMED = re.compile(r"(S\d{2}-\d{2})-(\d+(?:\.\d+)?)")
+TICKS = 254016000000      # of FilmCraft, in a second
 PRESET = "YouTube 1080p Full HD"
 # −14 LUFS under a peak that the AAC encoding after it does not take past −1 dBTP
 SETTINGS = {"effects": {"loudness": {"enabled": True, "target_lufs": -14.0, "true_peak_dbtp": -2.0}}}
@@ -82,11 +83,12 @@ class Placed:
 
 @dataclass
 class Voice:
-    """A file of the voice where it stands in the video."""
+    """A file of the voice, or a part of it, where it stands in the video."""
     file: Path
     start: int
-    frames: int
-    length: float
+    source: float      # the second of the file that it starts from
+    length: float      # what the file has from there
+    frames: int = 0
 
 
 def timeline(video: Path) -> tuple[dict[str, Placed], list[Voice], dict[str, int]]:
@@ -98,8 +100,8 @@ def timeline(video: Path) -> tuple[dict[str, Placed], list[Voice], dict[str, int
     scenes, voices, starts, at = {}, [], {}, 0
     for cid in script_of(video).chapters:
         voice, starts[cid], n = chapters.voice_of(video, cid), at, chapters.frames_of(video, cid)
-        if not voices or voices[-1].file != video / voice["file"]:
-            voices.append(Voice(video / voice["file"], at, 0, duration(video / voice["file"])))
+        if not voices or voices[-1].file != video / voice["files"][0]:
+            voices.append(Voice(video / voice["files"][0], at, voice["from"], duration(video / voice["files"][0]) - voice["from"]))
         voices[-1].frames += n
         for s in chapters.scenes(video, cid):
             scenes[s.id] = Placed(s, at + s.first)
@@ -224,7 +226,7 @@ def lay(fc: FilmCraft, video: Path, scenes: dict[str, Placed], voices: list[Voic
     for sid in scenes:
         fc.names.setdefault(f"C{sid[1:3]}", []).append(fc.names[sid])
     items = fc.run("file.import", {"paths": [str(v.file) for v in voices]})["items"]
-    fc.names["voice"] = [place(item, "A1", v.start, **({"duration": {"frame": v.frames}} if v.length * FPS >= v.frames else {})) for item, v in zip(items, voices)]      # longer by a part of a frame, at most
+    fc.names["voice"] = [place(item, "A1", v.start, **({"sourceIn": {"seconds": v.source}} if v.source else {}), **({"duration": {"frame": v.frames}} if v.length * FPS >= v.frames else {})) for item, v in zip(items, voices)]
     items = fc.run("file.import", {"paths": [str(s.file) for s in heard]})["items"] if heard else []
     for s, item in zip(heard, items):
         fc.names[s.name] = place(item, f"A{s.track}", s.frame, **s.cut)
@@ -266,8 +268,8 @@ def standing(fc: FilmCraft, scenes: dict[str, Placed], voices: list[Voice], tota
         c = there.get(clip)
         if not c:
             bad.append(f"{v.file.name} is not on the sequence")
-        elif c["startFrame"] != v.start or c["sourceIn"] or c["speed"] != 1 or c["durationFrames"] < min(v.frames, int(v.length * FPS)) - 1:
-            bad.append(f"{v.file.name} starts at frame {c['startFrame']} and lasts {c['durationFrames']}, at speed {c['speed']}: it stands whole from frame {v.start}")
+        elif c["startFrame"] != v.start or abs(c["sourceIn"] / TICKS - v.source) > 1 / FPS or c["speed"] != 1 or c["durationFrames"] < min(v.frames, int(v.length * FPS)) - 1:
+            bad.append(f"{v.file.name} starts at frame {c['startFrame']} and lasts {c['durationFrames']}, at speed {c['speed']}: it stands from frame {v.start}, as it was recorded")
     if q["durationFrames"] != total:
         late = [c["name"] for t in q["video"] + q["audio"] for c in t["items"] if c["endFrame"] > total]
         bad.append(f"the video is {q['durationFrames']} frames long, its scenes {total}" + (f": {', '.join(late)} run past the last scene" if late else ""))
@@ -301,7 +303,7 @@ def made_of(video: Path) -> str:
     """What the exported video is made of, short."""
     from lib import pictures
     scenes = sorted((video / "chapters").glob("C*/scenes/S*/scene.json"))
-    return pictures.digest(video / "edit" / "film.jsonl", *scenes, *(f for d in ("music", "sfx") for f in sorted((video / "edit" / d).glob("*"))))
+    return pictures.digest(video / "edit" / "film.jsonl", *scenes, *sorted((video / "voice").glob("C*.json")), *(f for d in ("music", "sfx") for f in sorted((video / "edit" / d).glob("*"))))
 
 
 def make(video: Path, version: int | None, looks: list[float]) -> int:
@@ -310,8 +312,9 @@ def make(video: Path, version: int | None, looks: list[float]) -> int:
     from scene import rendered
     edit, script = video / "edit", video / "edit" / "film.jsonl"
     scenes, voices, starts = timeline(video)
-    if why := list(filter(None, (rendered(s.scene) for s in scenes.values()))):
-        raise paths.Fail("the scenes are not ready\n" + "\n".join(why))
+    if why := [s for s in scenes.values() if rendered(s.scene)]:
+        raise paths.Fail("scenes with no movie of them as they are now, all of a chapter in one command each\n" + "\n".join(
+            f"{', '.join(s.id for s in why if s.scene.cid == cid)}: scene.py render {video} {cid}" for cid in dict.fromkeys(s.scene.cid for s in why)))
     total = sum(s.frames for s in scenes.values())
     heard = sounds(video, scenes, total, script)
     lines = read(script, video, {*scenes, *starts, "scenes", "voice", "sounds", *(s.name for s in heard)})

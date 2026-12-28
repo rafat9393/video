@@ -19,7 +19,8 @@ close FAILs (exit 1), and hands nothing over, on whatever the step's own checks 
   03       an element that is not made of its picture or its script as it is now, or a scene that scene.py look has not passed as it is written
   04       a scene that is not rendered as it is written now, or no preview of these scenes
   05       no renders/film-v<k>.mp4 of these scenes and this edit/film.jsonl that passed its check; no publish/package-v<k>.md
-next goes to the first step that was not approved yet. One that was, and that a later change has left behind, stops it, with what brings it up to date.
+next goes to the first step that was not approved yet. Before it, one that was approved and that a later change has left behind: the motion of a
+chapter, or the video, is opened again in a new version; of any other it says what brings it up to date, and stops.
 """
 from __future__ import annotations
 
@@ -42,11 +43,11 @@ GOES_ON = "الأمر التالي:"
 AMMAN = timezone(timedelta(hours=3))
 # what each job of a stage reads, in the order of its jobs: a skill without its description, a rule in these sections alone, a tool as its --help;
 # START, what of the video the job starts from
-START = "ما تبدأ منه الخطوة"
+START = "start"
 SCENES, LOOK, DRAW, BUILD = (f"skills/{x}/SKILL.md" for x in ("chapter-scenes", "general-style", "vectorcraft-drawing", "effectcraft-scenes"))
-READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("rules/ARABIC-TEXT.md", "§1"), ("stages/01-script/script-template.md", ""), (START, "")),),
+READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("stages/01-script/script-template.md", ""), (START, "")),),
          "02": (((LOOK, ""), ("rules/DESIGN.md", ""), ("stages/02-style/style-template.md", ""), (START, "")),),
-         "03": (((SCENES, "§0 §1"), ("rules/DESIGN.md", "§1 §2"), ("stages/03-chapter-pictures/chapter-template.md", ""), (START, "")),
+         "03": (((SCENES, "§0 §1"), ("rules/DESIGN.md", ""), ("rules/ARABIC-TEXT.md", "§1"), ("stages/03-chapter-pictures/chapter-template.md", ""), (START, "")),
                 ((SCENES, "§0 §2"), ("rules/DESIGN.md", "§2 §3")),
                 ((SCENES, "§0 §3"), ("tools/images.py", "")),
                 ((BUILD, "§1 §2"), ("rules/ARABIC-TEXT.md", "§2"), ("tools/scene.py", ""), (START, ""))),
@@ -234,13 +235,11 @@ def identity(video: Path) -> str:
 def voiced(video: Path, cid: str) -> tuple[bool, str]:
     """A chapter's lines on the voice's times, taken in again when its files or the script are newer."""
     import voice_check
-    kept, files = video / "voice" / f"{cid}.json", voice_check.given(video, cid)
-    script = paths.newest(video / "script", "script")
-    if files and kept.is_file() and kept.stat().st_mtime > max(f.stat().st_mtime for f in (*files[:2], script)):
-        from lib.chapters import voice_of
-        from lib.script import script_of
-        lines = script_of(video).lines
-        return True, "\n".join(f"{x} {t['start']:.2f}–{t['end']:.2f}: {lines[x].text}" for x, t in voice_of(video, cid)["lines"].items())
+    from lib.chapters import voice_of
+    from lib.script import script_of
+    with contextlib.suppress(paths.Fail):
+        lines, times = script_of(video).lines, voice_of(video, cid)["lines"]
+        return True, "\n".join(f"{x} {t['start']:.2f}–{t['end']:.2f}: {lines[x].text}" for x, t in times.items())
     return heard(voice_check.check, video, cid)
 
 
@@ -306,7 +305,8 @@ def to_assemble(video: Path, _) -> str:
     return "\n".join(out)
 
 
-STARTS = {"01": (the_text,), "02": (the_script,), "03": (to_picture, None, None, to_build), "04": (to_move,), "05": (to_assemble,)}
+STARTS = {"01": (("النص كما أرسله رافت", the_text),), "02": (("الاسكربت", the_script),), "03": (("الستايل، وأسطر الفصل على زمن الصوت، وما قبله", to_picture), None, None, ("مشاهد الفصل ومما يُصنع كل منها", to_build)),
+          "04": (("مشاهد الفصل وسكربتاتها", to_move),), "05": (("المشاهد على زمن الفيديو", to_assemble),)}
 
 
 def in_hand(video: Path, step: str) -> int:
@@ -366,8 +366,8 @@ def told(video: Path, step: str, job: int, printed=()) -> list[tuple[str, str]]:
         had.setdefault(name, set()).update(re.findall(r"§\d", sections) or [""])
     for name, sections in reads(video, step, job):
         if name == START:
-            begins = STARTS[stage][job]
-            if begins and (label := f"{START}: {begins.__name__}") not in printed and (said := heard(lambda: print(begins(video, cid)))[1]):
+            label, begins = STARTS[stage][job]
+            if label not in printed and (said := heard(lambda: print(begins(video, cid)))[1]):
                 out.append((label, said))
         elif "" not in had.get(name, ()) and not (name.endswith("-template.md") and [*video.glob(MADE[stage][0].format(c=cid))]):      # once written, the file itself is shown
             if left := [x for x in sections.split() or [""] if x not in had.get(name, ())]:
@@ -477,6 +477,13 @@ def checks(video: Path, step: str, version: int, after: bool = False) -> list[tu
     return {"03": [*whole["03"], (board, video, cid, version)], "04": [(chapter.check, video, cid), (moving, video, cid, version)]}.get(stage, whole[stage])
 
 
+def begun(video: Path, step: str) -> int:
+    """The version at which a step that was not approved yet was left, for a change in an earlier one."""
+    stage, cid = parts(step)
+    folder, stem = WRITTEN.get(stage, ("chapters/{c}", "preview"))
+    return max((paths.version(f) for f in (video / folder.format(c=cid)).glob(f"{stem}-v*") if f.suffix != ".zip"), default=1)
+
+
 def voiceless(video: Path, step: str) -> str:
     """The chapter that a step starts from the voice of, while the voice is not there."""
     import voice_check
@@ -484,16 +491,34 @@ def voiceless(video: Path, step: str) -> str:
     return cid if stage == "03" and not voice_check.given(video, cid) else ""
 
 
+def behind(video: Path, state: State, step: str) -> str:
+    """What a later change left behind in a step that was approved, or nothing."""
+    return next((said for run_, *args in checks(video, step, state.approved(step), True) for ok, said in [heard(run_, *args)] if not ok), "")
+
+
 def after(video: Path, state: State, step: str) -> str | None:
-    """The first step past this one that was not approved."""
+    """The step that opens after this one: the first past it that was not approved, or that is seen again after a change."""
     order = steps(video)
-    return next((s for s in order[order.index(step) + 1:] if not state.approved(s)), None)
+    return next((s for s in order[order.index(step) + 1:] if not state.approved(s) or parts(s)[0] != "03" and behind(video, state, s)), None)
+
+
+def voiced_before(video: Path) -> list[str]:
+    """The chapters whose words are not those that their voice was recorded for."""
+    from lib.chapters import voice_of
+    out = []
+    for f in sorted((video / "voice").glob("C*.json")):
+        try:
+            voice_of(video, f.stem)
+        except (paths.Fail, KeyError):
+            out.append(f.stem)
+    return out
 
 
 def block(video: Path, state: State) -> str:
     """What the message that hands a step over ends with."""
     step, then = state.step, after(video, state, state.step)
-    voice = VOICE if step == "01" else f"ويبدأ {title(video, then)} من صوتك فيه: أرسل مع ردك ملفه وملف توقيتاته.\n\n" if then and voiceless(video, then) else ""
+    changed = [cid for cid in voiced_before(video) if step == "01"]
+    voice = f"تغيّرت كلمات مسجّلة في {'، '.join(changed)}: أرسل صوتها الجديد وملف توقيتاته، لفصلها وحده أو للفيديو كله.\n\n" if changed else VOICE if step == "01" and state.version == 1 else f"ويبدأ {title(video, then)} من صوتك فيه: أرسل مع ردك ملفه وملف توقيتاته.\n\n" if then and voiceless(video, then) else ""
     gate = re.search(r"\*\*البوابة\*\*[^:\n]*:\s*(.*)", card(parts(step)[0]).read_text(encoding="utf-8"))[1]
     return (f"{voice}— انتهت الخطوة {step}: {title(video, step)}، الإصدار {state.version}.\nيُكمَل الفيديو من أي مكان بملف واحد: {video.name}.zip\n\n"
             f"ردّ بكلمة واحدة:\n• تعديل — واكتب ملاحظاتك بعدها في الرسالة نفسها\n• التالي — يعني اعتماد {gate.split('.')[0].strip()}، ثم: {title(video, then) if then else 'اكتمل الفيديو'}")
@@ -561,8 +586,15 @@ def next_(video: Path, a) -> int:
                 print(f"{cid} starts from Rafat's voice of it, and its files are not in {video / 'voice'}: {cid}.wav and {cid}.srt, or film.wav and film.srt of the whole video. "
                       "Ask him for them in a line, and when they come put them there, then this command again")
                 return 0
-            return begin(video, state, step, 1, "in_progress")
-        if wrong := next((said for run_, *args in checks(video, step, state.approved(step), True) for ok, said in [heard(run_, *args)] if not ok), ""):
+            return begin(video, state, step, begun(video, step), "in_progress")
+        wrong = behind(video, state, step)
+        if wrong and parts(step)[0] == "03":      # scenes whose elements or times changed are composed again as they are written
+            import scene
+            passed, said = heard(scene.look, video, argparse.Namespace(names=[parts(step)[1]]))
+            wrong = behind(video, state, step) and (wrong if passed else said)
+        if wrong:
+            if parts(step)[0] in ("04", "05"):      # Rafat sees it again as it comes out now
+                return begin(video, state, step, state.approved(step) + 1, "in_progress")
             print(f"step {step} was approved, and a later change has left it behind:\n{wrong}\n"
                   f"what these lines name brings it up to date, then this command again. Where it takes a change in what was approved: python3 tools/stage.py open {video} {step}")
             return 1

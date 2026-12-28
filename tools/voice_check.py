@@ -11,7 +11,8 @@ line id, L01-02, is matched by it; otherwise the cues follow the script, one a l
 The voice is never cut, stretched or re-timed. Writes voice/C01.json when everything passes.
 
 FAIL (exit 1): a line with no cue, or cues without ids that are not as many as the lines; a cue that shares under a third of its line's words;
-a cue that ends before it starts, comes out of order, overlaps the next by over 0.1 s, or ends after the audio.
+a cue that ends before it starts, comes out of order, overlaps the next by over 0.1 s, or ends after the audio; and a line whose words are not those
+that this voice was recorded for.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 from lib import paths, record      # paths goes on in the tools' own Python, so it comes before what needs its packages
+from lib.chapters import files_of
 from lib.media import duration
 from lib.script import LINE, cells, script_of, words
 
@@ -148,13 +150,17 @@ def check(video: Path, cid: str) -> int:
     length = duration(audio)
     if (last := max((c["end"] for c in timed.values()), default=0.0)) > length + 0.2:
         fails.append(f"the last cue ends at {last:.2f} s, after the audio's {length:.2f} s")
+    said, of = {x: words(script.lines[x].text) for x in script.order(cid)}, files_of(video, str(audio.relative_to(video)), str(timing.relative_to(video)))
+    old = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+    if old.get("of") == of and (other := [x for x in said if x in old["said"] and old["said"][x] != said[x]]):
+        raise paths.Fail(f"{', '.join(other)}: the words changed after this voice was recorded: a new voice of them from Rafat. Where the voice says them so already, remove {out} first")
     out.unlink(missing_ok=True)      # times that do not pass never serve a later stage
     if not fails:
         first = [0.0, *(timed[script.order(c)[0]]["start"] for c in list(script.chapters)[1:]), length] if whole else [0.0, length]
         at = list(script.chapters).index(cid) if whole else 0
         start, end = first[at], first[at + 1]
         lines = {x: {k: round(timed[x][k] - start, 3) for k in ("start", "end")} for x in script.order(cid)}
-        out.write_text(json.dumps({"file": str(audio.relative_to(video)), "from": round(start, 3), "length": round(end - start, 3), "lines": lines}, ensure_ascii=False, indent=1), encoding="utf-8")
+        out.write_text(json.dumps({"files": [str(audio.relative_to(video)), str(timing.relative_to(video))], "of": of, "said": said, "from": round(start, 3), "length": round(end - start, 3), "lines": lines}, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"{audio.name}: {cid} is {end - start:.2f} s" + (f" of it, from {start:.2f} s" if whole else ""))
         print("\n".join(f"{x} {t['start']:.2f}–{t['end']:.2f}: {script.lines[x].text}" for x, t in lines.items()))
     print(f"Result: {'FAIL' if fails else 'PASS'} ({len(fails)} fail)" + "".join(f"\nFAIL {f}" for f in fails)

@@ -6,9 +6,10 @@ import re
 from dataclasses import dataclass, field as made
 from pathlib import Path
 
+from lib import pictures
 from lib.frame import FPS
 from lib.paths import Fail
-from lib.script import Plan, plan_of, script_of
+from lib.script import Plan, plan_of, script_of, words
 
 TIME = re.compile(r"(L\d{2}-\d{2})(\.end)?([+-]\d+(?:\.\d+)?)?")      # a line of the voice: L01-02, L01-02.end, L01-02+0.3
 
@@ -19,10 +20,15 @@ def voice_of(video: Path, cid: str) -> dict:
     file = video / "voice" / f"{cid}.json"
     if not file.is_file():
         raise Fail(f"no {file}: python3 tools/voice_check.py {video} {cid}")
-    said = json.loads(file.read_text(encoding="utf-8"))
-    if list(said["lines"]) != script_of(video).order(cid):
-        raise Fail(f"{file} is of other lines than the script's: python3 tools/voice_check.py {video} {cid}")
+    said, script = json.loads(file.read_text(encoding="utf-8")), script_of(video)
+    if said["said"] != {x: words(script.lines[x].text) for x in script.order(cid)} or said["of"] != files_of(video, *said["files"]):
+        raise Fail(f"{file} is of another voice, or of other lines than the script's: python3 tools/voice_check.py {video} {cid}")
     return said
+
+
+def files_of(video: Path, audio: str, timing: str) -> str:
+    """What the voice's two files are, short."""
+    return f"{(video / audio).stat().st_size if (video / audio).is_file() else 0} {pictures.digest(video / timing)}"
 
 
 @dataclass

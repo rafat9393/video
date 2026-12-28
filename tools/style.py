@@ -56,7 +56,7 @@ def check(video) -> int:
             k = min(1, 700 / c.width, 110 / c.height)
             c = c.resize((max(1, round(c.width * k)), max(1, round(c.height * k))), Image.LANCZOS)
             ground.paste(c, ((740 - c.width) // 2, (130 - c.height) // 2), c)
-            faces.append(sheets.Tile(ground, name + (" ✓" if name == face else "")))
+            faces.append(sheets.Tile(ground, name + ("، المختار" if name == face else "")))
         rows.append(sheets.grid(faces, 2, 6))
         seen.append(sheets.saved(sheets.stack(rows), folder / f"board-v{version}.png"))
         print("the sizes of the text on the frame, in px: " + ", ".join(f"{size} {px}" for size, (px, _) in SIZES.items()))

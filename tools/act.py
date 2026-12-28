@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The acts of an element, in AniCraft: what it does by itself, while the scene places it, lights it and moves the camera (stage 04).
 
-  python3 tools/act.py <video> old-guard              # builds the acts of this element that are not built as they are written now
+  python3 tools/act.py <video> <name>              # builds the acts of this element that are not built as they are written now
   python3 tools/act.py <video> C01                    # those of every element of the chapter
 
 An act is elements/<name>/<act>.jsonl, one JSON object a line (# starts a comment). Places are in the element's own pixels, as in
 images.py grid <video> C01 <name> --made. Times are seconds from the start of the act.
 
   {"act": 2.4, "loop": true}
-  {"under": "old-guard-armless"}
+  {"under": "<name-2>"}
   {"part": "arm", "outline": "640,380 730,380 735,870 640,870", "pivot": [685, 410]}
   {"part": "hand", "word": "right hand", "pivot": [690, 800], "on": "arm"}
   {"pin": "neck", "x": 450, "y": 360}
@@ -61,13 +61,13 @@ def look(act) -> list:
 def build(video, given: list[str]) -> int:
     from lib import acts, craft, library, sheets
     from lib.script import plan_of
-    names, fails, seen = [], [], []
+    fails, seen, asked = [], [], {}      # each element, and the acts that its rows name
     for x in given:
-        names += [n for n, e in plan_of(video, x).elements.items() if e.acts] if re.fullmatch(r"C\d{2}", x) else [x]
-    for name in dict.fromkeys(names):
+        for name, acts_ in [(n, e.acts) for n, e in plan_of(video, x).elements.items() if e.acts] if re.fullmatch(r"C\d{2}", x) else [(x, [])]:
+            asked.setdefault(name, []).extend(acts_)
+    for name, named in asked.items():
         found = sorted(f.stem for f in library.folder(video, name).glob("*.jsonl") if f.stem != "drawing")
-        missing = [a for x in given if re.fullmatch(r"C\d{2}", x) for a in plan_of(video, x).elements[name].acts if a not in found] if name in names else []
-        fails += [f"{name}: no {library.folder(video, name) / a}.jsonl, an act that its row names" for a in missing]
+        fails += [f"{name}: no {library.folder(video, name) / a}.jsonl, an act that its row names" for a in dict.fromkeys(named) if a not in found]
         for one in found:
             try:
                 acts.made(video, name, one)

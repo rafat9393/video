@@ -55,7 +55,7 @@ def ask(im: Image.Image, words: list[str]) -> dict[str, list[list]]:
 
 
 def chosen(finds: dict[str, list], word: str) -> list | None:
-    """The outlines of what a row names: of «soldier» all that was found, of «soldier 2» the second from the left."""
+    """The outlines of what a row names: of «man» all that was found, of «man 2» the second from the left."""
     name, number = split(word)
     got = finds.get(name, [])
     return [line for find in got for line in find] or None if number is None else got[number - 1] if number <= len(got) else None

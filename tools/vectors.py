@@ -2,13 +2,14 @@
 """The elements that are drawn, «رسم» in their rows: maps, borders, emblems, ornaments and lines, built in VectorCraft from their scripts (stage 03).
 
   python3 tools/vectors.py <video> C01                 # every drawing of the chapter that is not made of its script as it is now
-  python3 tools/vectors.py <video> kingdom-border      # this one
+  python3 tools/vectors.py <video> <name>      # this one
 
 A drawing is elements/<name>/drawing.jsonl, one JSON object a line (# starts a comment). Its first line is its sheet, in px, and it is drawn on
 nothing: what no shape covers stays transparent. The others are VectorCraft's commands (§2 of the skill; tools/commands.py vectorcraft <word>).
 
   {"canvas": [1600, 1200]}                             the sheet: as large as it will ever be shown
-  {"canvas": "old-map"}                                or the sheet of another element, to be drawn over it, on images.py grid <video> C01 old-map --made
+  {"canvas": "<place>"}                                or the sheet of another element, to be drawn over it, on images.py grid <video> C01 <place> --made.
+                                                       In a scene it lies where it was drawn: {"add": "<name>", "in": "<place>"}
   {"command": "path.create", "params": {"d": "M100 900 C200 700 380 640 540 720 Z"}, "as": "shape"}
   {"command": "paint.setFill", "params": {"color": "#rrggbb"}}
 

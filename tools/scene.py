@@ -10,26 +10,26 @@ stage 04. Times are seconds from the scene's start, or a line of the voice: "L01
 1920×1080 frame, as they are seen before the camera moves; "depth" is how far behind the frame a thing stands (below 0, in front of it): what is far
 moves less than what is near when the camera moves. What is added later stands before what was added earlier when both are as far.
 
-  {"add": "old-map", "depth": 1500}
-  {"add": "old-guard", "x": 620, "y": 640, "size": 900, "depth": 200}
+  {"add": "<place>", "depth": 1500}
+  {"add": "<name>", "x": 620, "y": 640, "size": 900, "depth": 200}
   {"solid": "haze", "color": "#1A2230", "depth": 600, "alpha": 0.4, "blend": "Screen"}
-  {"line": "route", "points": [[420, 300], [610, 340, 540, 260, 680, 420], [900, 380]], "in": "old-map", "color": "#rrggbb", "width": 7}
+  {"line": "route", "points": [[420, 300], [610, 340, 540, 260, 680, 420], [900, 380]], "in": "<place>", "color": "#rrggbb", "width": 7}
   {"text": "T01-01", "x": 1330, "y": 300, "depth": -100, "at": "L01-02"}
   {"light": "key", "kind": "Point", "x": 400, "y": 200, "depth": -600, "color": "#rrggbb", "intensity": 110}
   {"camera": {"zoom": 1.05, "aperture": 30, "focus": 200}}
-  {"style": "innerShadow", "on": "old-guard", "as": "rim", "values": {"blendMode": "Linear Dodge (Add)", "color": "#rrggbb", "opacity": 90, "useGlobalLight": false, "angle": 200, "distance": 10, "size": 16}}
+  {"style": "innerShadow", "on": "<name>", "as": "rim", "values": {"blendMode": "Linear Dodge (Add)", "color": "#rrggbb", "opacity": 90, "useGlobalLight": false, "angle": 200, "distance": 10, "size": 16}}
   {"effect": "Fractal Noise", "on": "haze", "values": {"contrast": 140, "transform/scale": 300}}
-  {"act": "nod", "of": "old-guard", "at": "L01-02"}
+  {"act": "nod", "of": "<name>", "at": "L01-02"}
   {"move": "camera", "at": 0, "for": 7, "to": {"zoom": 1.2, "x": 1010}, "ease": "inOut"}
   {"move": "haze", "at": 0, "for": 7, "by": {"x": 120}, "ease": "linear"}
-  {"swap": "old-guard", "to": "old-guard-angry", "at": 4.2}
-  {"remove": "old-guard", "at": "L01-04"}
+  {"swap": "<name>", "to": "<name-2>", "at": 4.2}
+  {"remove": "<name>", "at": "L01-04"}
   {"sound": "<what is heard>", "at": 2.1}
-  {"cmd": "layer.setSwitch", "params": {"layers": ["@old-guard"], "switch": "motionBlur", "value": true}}
+  {"cmd": "layer.setSwitch", "params": {"layers": ["@<name>"], "switch": "motionBlur", "value": true}}
 
 add     an element of «العناصر». "size": px of its longer side. With no place, a place fills the frame, and a thing cut out of this scene's picture
-        stands where it was in it. "anchor": the point of it that x, y are of, and that it turns and grows about, [0.5, 1] its middle at the foot.
-        "flip": true, it faces the other way.
+        stands where it was in it, as a drawing made over another element does "in" that one. "anchor": the point of it that x, y are of, and that
+        it turns and grows about, [0.5, 1] its middle at the foot. "flip": true, it faces the other way.
 solid   a sheet of one colour over the whole frame and past it, for light, haze and dust; "size": [w, h] another.
 line    a line that can draw itself: a point is [x, y], or [x, y, in x, in y, out x, out y] with the handles of its curve. "closed": true
 text    a text of «النص على الشاشة», its middle at x, y; "size": 1.2 times its own. "ink", "accent": other colours than the style's.
@@ -41,7 +41,7 @@ camera  how it stands before it moves: x, y (what of the frame is in the middle)
         very far from the depth in "focus"; 0 is sharp all over.
 effect, style   on one thing, a list of them, or (an effect) the "scene" with all in it. Their names and values: tools/commands.py effects <word>, and
         commands.py styles <name>; a point is [x, y] as parts of the picture's width and height.
-act     what an element does by itself (tools/act.py), from then on, or "until"; then it stays as the act left it.
+act     what an element does by itself (tools/act.py). At its end it stays as the act left it, and "until" it stands as it did before.
 swap    another element takes its place, its scale and its motion.
 move    "to", where it ends, "by", how far it goes, "from", where it starts; "ease": inOut (default), in, out, linear, hold. A thing: x, y, scale (1, as it
         was placed), depth, rotation, alpha, tilt, turn, and a line's "draw" (0 to 1); the camera's, a light's (x, y, depth, intensity), and the numbers in
@@ -310,7 +310,7 @@ def render(video, a) -> int:
     if fails:
         return 1
     voice, out = chapters.voice_of(video, cid), video / "chapters" / cid / f"preview-v{version}.mp4"
-    media.preview([s.movie for s in all_], out, video / voice["file"], voice["from"], voice["length"])
+    media.preview([s.movie for s in all_], out, video / voice["files"][0], voice["from"], voice["length"])
     at = [round(i * (sum(s.frames for s in all_) - 1) / 30 / 23, 2) for i in range(24)]
     tiles = [sheets.Tile(im, f"{t:.1f} s") for t, im in media.stills(out, at, 480)]
     print(f"the chapter with the voice: {out}")

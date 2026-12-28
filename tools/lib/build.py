@@ -105,8 +105,6 @@ class Builder:
                     break
             show(folder / f"frame_{said['frames']:05d}.png", f, stop)      # it stays as the act left it
             if stop < end:
-                if (s.element, "") not in laid.files:
-                    raise ValueError(f'{item.name}: its act ends at {stop / FPS:.2f} s, and nothing says what it shows then: another "act" or "swap", or the act from after the start')
                 show(laid.files[s.element, ""], stop, end)
 
     def put_text(self, item: Item, rig: int) -> None:

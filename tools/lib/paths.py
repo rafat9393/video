@@ -92,3 +92,5 @@ def main(run) -> None:
     except Fail as e:
         sys.stdout.flush()
         sys.exit(f"FAIL {e}")
+    except BrokenPipeError:      # what reads the output took a part of it, as head does
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

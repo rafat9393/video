@@ -114,6 +114,13 @@ def image(video: Path, name: str) -> Path:
     return out
 
 
+def drawn_over(video: Path, name: str) -> str:
+    """The element whose sheet a drawing took as its own, or nothing."""
+    f = folder(video, name) / "drawing.jsonl"
+    said = next((json.loads(x)["canvas"] for x in f.read_text(encoding="utf-8").splitlines() if '"canvas"' in x), "") if f.is_file() else ""
+    return said if isinstance(said, str) else ""
+
+
 @functools.cache
 def size(file: Path) -> tuple[int, int]:
     with Image.open(file) as im:

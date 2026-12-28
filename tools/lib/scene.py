@@ -161,6 +161,8 @@ class Plan:
         """Where it stands when its line does not say: a place fills the frame, and a thing is where it was in the picture of this scene."""
         if {"x", "y", "size"} <= set(d):
             return d
+        if d.get("in") and (on := self.found(d["in"])).shows and library.drawn_over(self.scene.video, d["add"]) == on.shows[0].element:
+            return {"x": on.wide[0] / 2, "y": on.wide[1] / 2, "size": max(on.wide), **d}      # it lies on it as it was drawn
         if place:
             home = {"x": W / 2, "y": H / 2, "size": max(W / wide, H / high) * max(wide, high)}
         else:
@@ -337,16 +339,14 @@ def lay(plan: Plan, item: Item, out: Path) -> Laid:
     """Writes an element's pictures at the size they are shown at, so that EffectCraft takes them pixel for pixel."""
     video, first, flip = plan.scene.video, item.shows[0].element, bool(item.said.get("flip"))
     where, boxes = {}, []
-    for s in item.shows:
-        if (s.element, s.act) in where:
-            continue
-        x, y, k = over(video, first, s.element, item)
-        size, at, own = library.size(library.image(video, s.element)), (0, 0), 1.0
-        if s.act:
-            said = acts.made(video, s.element, s.act)
+    for element, act in dict.fromkeys(x for s in item.shows for x in ((s.element, s.act), *([(s.element, "")] if s.end is not None else []))):
+        x, y, k = over(video, first, element, item)
+        size, at, own = library.size(library.image(video, element)), (0, 0), 1.0
+        if act:
+            said = acts.made(video, element, act)
             size, at, own = said["size"], said["corner"], said["scale"]
         left, top = x + at[0] * k, y + at[1] * k
-        where[s.element, s.act] = (left, top, k / own)
+        where[element, act] = (left, top, k / own)
         boxes.append((left, top, left + size[0] * k / own, top + size[1] * k / own))
     box = tuple(f(b[i] for b in boxes) for i, f in enumerate((min, min, max, max)))
     laid = Laid(box, min(1.0, plan.largest(item)))
