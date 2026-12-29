@@ -1,10 +1,11 @@
-"""How a thing goes from one state to another, frame by frame: an act's parts (lib/acts.py) and a scene's elements (lib/scene.py)."""
+"""How a thing goes from one state to another, frame by frame."""
 from __future__ import annotations
 
 import math
 
 EASES = {"linear": lambda t: t, "in": lambda t: t ** 3, "out": lambda t: 1 - (1 - t) ** 3, "inOut": lambda t: t * t * t * (t * (6 * t - 15) + 10),
          "hold": lambda t: float(t >= 1)}
+WAVE = "wave"      # there, as far the other way, and back, over and over
 
 
 class Track:
@@ -13,7 +14,7 @@ class Track:
     def __init__(self, rest: dict[str, float]):
         self.rest, self.moves = dict(rest), {k: [] for k in rest}
 
-    def move(self, f0: int, f1: int, to: dict, by: dict, start: dict, ease: str) -> None:
+    def move(self, f0: int, f1: int, to: dict, by: dict, start: dict, ease) -> None:
         for k in {**to, **by, **start}:
             if k not in self.rest:
                 raise ValueError(f"it moves {', '.join(self.rest)}; not {k}")
@@ -31,7 +32,7 @@ class Track:
         for f0, f1, a, b, ease in self.moves[k]:
             if f < f0:
                 break
-            v = a + (b - a) * EASES[ease](min((f - f0) / max(f1 - f0, 1e-9), 1))
+            v = a + (b - a) * ease(min((f - f0) / max(f1 - f0, 1e-9), 1))
         return v
 
     def state(self, f: float) -> dict[str, float]:
@@ -41,16 +42,24 @@ class Track:
         return sorted({(f0, f1) for moves in self.moves.values() for f0, f1, a, b, _ in moves if a != b})
 
 
-def moved(d: dict, second, fps: int) -> tuple:
-    """A "move" line as Track.move takes it. second: what a time in it is, in seconds."""
+def moved(d: dict, second, fps: int, end: int) -> tuple:
+    """A "move" line as Track.move takes it. second: what a time in it is, in seconds; end: the frame that the scene ends on."""
     if not isinstance(d.get("for"), (int, float)) or d["for"] < 0:
         raise ValueError('"for" is how many seconds it takes')
-    if (ease := d.get("ease", "inOut")) not in EASES:
-        raise ValueError(f"ease is one of {', '.join(EASES)}")
+    if (ease := d.get("ease", "inOut")) not in (*EASES, WAVE):
+        raise ValueError(f"ease is one of {', '.join((*EASES, WAVE))}")
     if not any(isinstance(d.get(k), dict) and d[k] for k in ("to", "by")):
         raise ValueError('a move has "to", where it ends, or "by", how far it goes')
     f0 = round(second(d.get("at", 0)) * fps)
-    return f0, max(f0 + round(d["for"] * fps), f0 + (ease == "hold")), d.get("to") or {}, d.get("by") or {}, d.get("from") or {}, ease
+    if ease == WAVE:
+        if set(d) & {"to", "from"} or d["for"] * fps < 4:
+            raise ValueError('a wave goes "by" so far to each side of where it is, and "for" is how long it takes there and back')
+        last = round(second(d["until"]) * fps) if "until" in d else end
+        turns = max(1, round((last - f0) / (d["for"] * fps)) if "until" in d else math.ceil((last - f0) / (d["for"] * fps)))
+        return f0, f0 + round(turns * d["for"] * fps), {}, d["by"], {}, lambda t: math.sin(math.tau * turns * t)
+    if "until" in d:
+        raise ValueError('"until" is of a wave; of any other move "for" says how long')
+    return f0, max(f0 + round(d["for"] * fps), f0 + (ease == "hold")), d.get("to") or {}, d.get("by") or {}, d.get("from") or {}, EASES[ease]
 
 
 # ---------- places on a plane ----------

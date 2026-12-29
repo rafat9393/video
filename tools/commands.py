@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The commands of a Craft program whose id holds a word, or the effects of EffectCraft, each with what it takes, as the installed program says.
 
-  python3 tools/commands.py vectorcraft stroke.
+  python3 tools/commands.py photocraft dustAnd levels
   python3 tools/commands.py effectcraft setTrackMatte layer.style
   python3 tools/commands.py filmcraft transition audioGain
   python3 tools/commands.py effects glow "light rays"      # an effect's values with their defaults; of a list of names, one is its value

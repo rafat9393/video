@@ -11,11 +11,10 @@ LINE = re.compile(r"L\d{2}-\d{2}")
 CHAPTER = re.compile(r"C\d{2}")
 SCENE = re.compile(r"S\d{2}-\d{2}")
 TEXT = re.compile(r"T\d{2}-\d{2}")
-NAME = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"      # an element's name, or an act's
+NAME = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"      # an element's name
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين والعمق")
-KINDS = {"مكان": "place", "شيء": "thing"}
-SOURCES = {"مشهد": "scene", "مولدة": "made", "ويب": "web", "رسم": "drawn", "مكتبة": "library"}
-NOTHING = "لا شيء"
+KINDS = {"خلفية": "background", "شيء": "thing"}
+SOURCES = {"مشهد": "scene", "مولدة": "made", "ويب": "web", "مكتبة": "library"}
 
 
 def western(s: str) -> str:
@@ -63,11 +62,6 @@ def field(text: str, label: str) -> str | None:
 
 def filled(value: str | None, least: int = 3) -> bool:
     return value is not None and len(words(re.sub(r"<[^>]*>", "", value))) >= least
-
-
-def latin(cell: str) -> list[str]:
-    """The names in a cell, as they are written."""
-    return [x.strip(".-") for x in re.findall(r"[\w.-]*[A-Za-z][\w.-]*", cell)]
 
 
 def expand(spec: str, order: list[str]) -> list[str] | None:
@@ -149,9 +143,6 @@ class ElementRow:
     source: str
     word: str
     scenes: list[str]
-    seen: int      # px of the frame that its longer side takes when it is seen largest
-    acts: list[str]
-    moves: str
 
 
 class Plan:
@@ -173,11 +164,10 @@ class Plan:
             elif TEXT.fullmatch(c[0]):
                 self.twice += [c[0]] if c[0] in self.texts else []
                 self.texts[c[0]] = Words(c[0], written(c[1]), *(x.strip("` ") for x in (c[2:4] + ["", ""])[:2]))
-            elif len(c) >= 8 and c[2] in KINDS:
+            elif len(c) >= 6 and c[2] in KINDS:
                 name = c[0].strip("` ")
                 self.twice += [name] if name in self.elements else []
-                self.elements[name] = ElementRow(name, c[1], KINDS[c[2]], SOURCES.get(c[3], ""), c[4].strip("` "), SCENE.findall(c[5]),
-                                                 int((re.findall(r"\d+", western(c[6])) or [0])[0]), [] if NOTHING in c[7] else latin(c[7]), c[7])
+                self.elements[name] = ElementRow(name, c[1], KINDS[c[2]], SOURCES.get(c[3], ""), c[4].strip("` "), SCENE.findall(c[5]))
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading, without what the template says beside each of its fields."""

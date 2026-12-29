@@ -141,12 +141,12 @@ def off_ground(rgb: np.ndarray, colour: np.ndarray) -> tuple[np.ndarray, np.ndar
     return alpha, own
 
 
-def cut(im: Image.Image, at: np.ndarray | None, edge: int = 0) -> tuple[Image.Image, tuple]:
+def cut(im: Image.Image, at: np.ndarray | None, edge: int = 0, hair: tuple | None = None) -> tuple[Image.Image, tuple]:
     """A thing out of its picture, and where it was in it. at: its mask, or None for all that stands on a ground of one colour. edge: how
-    many px on each side of its outline may be partly it; hair needs more than the default."""
+    many px on each side of its outline may be partly it. hair: where its edge is known already, and how much of every pixel there is it."""
     whole = np.asarray(im.convert("RGB"), np.float32) / 255
     if at is not None:
-        ys, xs = np.nonzero(at > 0.5)
+        ys, xs = np.nonzero((at > 0.5) | hair[0] if hair else at > 0.5)
         if not len(ys):
             raise Fail("its outline holds nothing")
         r = edge or max(2, round(0.005 * max(np.ptp(ys), np.ptp(xs))))
@@ -155,6 +155,8 @@ def cut(im: Image.Image, at: np.ndarray | None, edge: int = 0) -> tuple[Image.Im
         rgb, m = whole[y0:y1, x0:x1], at[y0:y1, x0:x1]
         near = box(m, r)
         alpha = np.where(near > 0.999, 1, np.where(near < 0.001, 0, np.clip((guided(rgb, m, 2 * r) - 0.15) / 0.7, 0, 1))).astype(np.float32)
+        if hair:
+            alpha = np.where(hair[0][y0:y1, x0:x1], hair[1][y0:y1, x0:x1], alpha)
         own = np.where((alpha > 0.98)[..., None], rgb, spread(rgb, box((alpha > 0.98).astype(np.float32), 1) > 0.99))      # an edge has no colour of what was behind it
     else:
         colour, share = ground(whole)

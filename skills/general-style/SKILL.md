@@ -1,30 +1,24 @@
 ---
 name: general-style
-description: Choose the general style of the whole video on four generated looks of one moment of the script, and write it. Stage 02, and whenever the style is changed.
+description: Choose the look of the whole video, a 2.5D documentary collage, on four generated pictures of the same lines of the script, and write it. Stage 02, and whenever the style is changed.
 ---
 
 # الستايل العام
 
-الأسلوب 2.5D والرسم الغني ثابتان: كل ما يُرى يُرسم في VectorCraft من صورة واقعية. وما يُختار هنا لهذا الفيديو وحده: ضوؤه، وألوانه، وخاماته، وجوّه، وخطه، وكيف تتحرك كاميرته. ثم يُكتب، وتدخل كلماته في كل صورة وكل مشهد في الفصول كلها.
+الستايل ثابت: كولاج وثائقي 2.5D (`rules/DESIGN.md` §1). وما يُختار هنا لهذا الفيديو وحده: تكوينه، وألوانه، وضوؤه، وخاماته، وخطه، وكيف تتحرك كاميرته. ثم يُكتب، وتدخل كلماته في كل صورة وكل مشهد في الفصول كلها.
 
-## 1. أربعة أنماط للحظة واحدة
+## 1. أربعة أنماط للأسطر نفسها
 
-1. تُختار من الاسكربت لحظة تمثّل الفيديو أصدق تمثيل: فيها من الموضوع ناسه أو أشياؤه ومكانه، ولا يكون بؤرتها شخص حقيقي معروف.
-2. تُولَّد أربع صور لهذه اللحظة، `style/look-1` إلى `look-4`، تختلف فعلًا: في جهة الضوء وشدته، وفي الألوان، وفي الخامات، وفي التكوين والقرب من البؤرة. وكل منها قد يكون فيديو كاملًا.
+1. تُختار من الاسكربت أسطر تمثّل الفيديو أصدق تمثيل، ولا تدور عن شخص حقيقي معروف، فالمولّد لا يصدق في وجهه.
+2. تُولَّد لها أربع صور، `style/look-1` إلى `look-4`، كلها كولاج، وتختلف فعلًا فيما عداه: التكوين، والخلفية، والألوان، والضوء، والخامات. وكل منها قد يكون فيديو كاملًا.
 3. وصف كل صورة كما يأخذه المولّد، وما بين `< >` يُكتب لكل منها:
 
 ```text
-Scene: <اللحظة: من فيها، وما يفعل، وأين، ومتى>
-
-Photorealistic cinematic key art for a documentary film, horizontal 16:9.
-Built in clear depth layers: <القريب>, <الوسط، وفيه البؤرة>, <البعيد>. Each layer clearly separated from the one behind it by light.
-One clear focal subject, large in the frame, fewer supporting elements, a calm area for a title.
-<الهوية: الضوء وجهته، والألوان الغالبة ولون التمييز، والخامات، والعدسة>
-Directional light in clear steps of light and shade, crisp edges, clean air: no glow, haze, smoke, dust, light rays, blur, soft shadows or film grain.
-Real proportions, natural skin, cloth and materials, rich detail. No text, letters, numbers, logos, borders or floating icons.
+2.5D documentary photo collage, horizontal 16:9: separate realistic cut-outs layered in depth, each one whole, with clean edges. Not a film still, nobody acting out a scene.
+<التكوين: ما فيه من عناصر، وما خلفها، وكيف تقف>
+<الهوية: الألوان، والضوء، والخامات>
+Natural skin, cloth and materials, rich detail. No text, letters, numbers or icons.
 ```
-
-السطر الذي قبل الأخير ثابت في كل صورة تُولَّد للفيديو: الرسم يأخذ الدرجات الواضحة، والهواء المضيء يصير فيه حلقات. ولوحة الأنماط ترسم الأربعة كما سيرسمها الفيديو، فيُختار منها لا من الصور.
 
 بلا مولّد صور عند المنفذ: يرسل لرافت الأوصاف الأربعة كاملة، كل منها باسم ملفها، وينتظر الصور منه.
 
@@ -32,12 +26,10 @@ Real proportions, natural skin, cloth and materials, rich detail. No text, lette
 
 من القالب إلى `style/style-v<k>.md`:
 
-- **النمط المختار** يحمل الفصول كلها: ليلها ونهارها، وقديمها وحديثها، وما فيه ناس وما فيه خرائط ووثائق؛ ويبقى واضحًا على هاتف.
+- **النمط المختار** يحمل الفصول كلها، ما فيه ناس وما ليس فيه؛ ويبقى واضحًا على هاتف.
 - **الهوية** بالإنجليزية، كما هي في وصف النمط المختار بعد أن يُنظر إلى صورته: ما ظهر فيها فعلًا لا ما طُلب. ولا تصف شيئًا من موضوعها، فهي لكل الصور.
-- **الجو**: ما في هواء الفيديو كله، وأين يتوهج الضوء وتظهر أشعته. لا يدخل في وصف صورة؛ تبنيه مشاهد EffectCraft فوق الرسم.
-- **غنى الرسم** كما في القالب، ولا يتغير إلا بكلمة من رافت.
 - **خط العناوين** من المعروض على اللوحة، بما يناسب زمن الموضوع ووزنه.
-- **لون النص** و**لون التمييز** من ألوان النمط، ويُقرآن على مواضعه الهادئة.
+- **لون النص** و**لون التمييز** من ألوان النمط، ويُقرآن عليه.
 - **الكاميرا والحركة**: كيف تمضي الكاميرا في هذا الفيديو وعلى أي إيقاع، وما يتحرك في الهواء، وكيف يُنتقل من مشهد إلى مشهد ومن فصل إلى فصل. وصف لطبع الحركة، لا حركة واحدة تتكرر.
 
 ```bash

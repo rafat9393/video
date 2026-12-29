@@ -13,8 +13,6 @@
 *.m4a
 *.flac
 *.zip
-*.vectorcraft
-*.anicraft
 *.ecproj
 *.fcproj
 __pycache__/
