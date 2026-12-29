@@ -1,9 +1,11 @@
 """The elements of the video, elements/<name>/, each made once and used by any chapter: a place that fills the frame, or a thing cut out of
-its picture. What is given stays beside what is made of it: source.png (or jpg, webp) and cut.json, or drawing.jsonl; and element.png."""
+its picture; and then drawn (lib/drawing.py). What is given stays beside what is made of it: source.png (or jpg, webp), cut.json and
+drawing.jsonl; then cut.png, and drawing.vectorcraft, drawing.svg and element.png, the drawing and its picture."""
 from __future__ import annotations
 
-import functools
+import contextlib
 import json
+import math
 from pathlib import Path
 
 from PIL import Image
@@ -11,6 +13,9 @@ from PIL import Image
 from lib import cutting, pictures
 from lib.paths import Fail, newest
 from lib.script import ElementRow, Plan
+
+SIDE = 1920      # px: the longer side of a drawing, a smaller thing drawn no more than so many times as large as its picture has it
+LARGER = 2
 
 
 def folder(video: Path, name: str) -> Path:
@@ -57,8 +62,8 @@ def outlines(video: Path, cid: str, row: ElementRow) -> list:
 
 
 def make(video: Path, name: str) -> Path:
-    """element.png from what cut.json says."""
-    said, out = told(video, name), folder(video, name) / "element.png"
+    """cut.png from what cut.json says."""
+    said, out = told(video, name), folder(video, name) / "cut.png"
     im = pictures.read(video / said["file"])
     if said["way"] == "place":
         im.convert("RGB").save(out)
@@ -86,7 +91,7 @@ def cut(video: Path, cid: str, row: ElementRow, lines: list, by_hand: bool, with
     try:
         if way in ("hand", "SAM 3", "ground"):
             piece, said["box"] = cutting.cut(im, None if way == "ground" else cutting.mask(im.size, lines, without), edge)
-            piece.save(kept / "element.png")
+            piece.save(kept / "cut.png")
             (kept / "cut.json").write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
         else:
             make(video, row.name)
@@ -101,39 +106,97 @@ def pixels(im: Image.Image):
     return np.asarray(im.convert("RGB"), np.float32) / 255
 
 
-def image(video: Path, name: str) -> Path:
-    """An element's picture, made again if it is not there."""
-    out = folder(video, name) / "element.png"
-    if not out.is_file():
-        if told(video, name):
-            make(video, name)
-        elif (out.parent / "drawing.jsonl").is_file():
-            raise Fail(f"{name} is not drawn yet: python3 tools/vectors.py {video} {name}")
-        else:
-            raise Fail(f"no element {name} in {video / 'elements'}")
+# ---------- as it is drawn ----------
+
+def drawn_px(said: dict) -> float:
+    """How many px of its drawing an element has for one of its picture."""
+    x0, y0, x1, y1 = said["box"]
+    return min(SIDE / max(x1 - x0, y1 - y0), LARGER)
+
+
+def lines(video: Path, name: str) -> list[dict]:
+    """The lines of an element's drawing.jsonl that can be read (lib/drawing.py says which cannot)."""
+    out, f = [], folder(video, name) / "drawing.jsonl"
+    for raw in f.read_text(encoding="utf-8").splitlines() if f.is_file() else ():
+        with contextlib.suppress(ValueError):
+            if raw.strip() and not raw.lstrip().startswith("#") and isinstance(d := json.loads(raw), dict):
+                out.append(d)
     return out
+
+
+def moving(video: Path, name: str) -> list[str]:
+    """The joints and the parts of an element's drawing."""
+    return [str(d[k]) for d in lines(video, name) for k in ("joint", "part") if k in d]
 
 
 def drawn_over(video: Path, name: str) -> str:
     """The element whose sheet a drawing took as its own, or nothing."""
-    f = folder(video, name) / "drawing.jsonl"
-    said = next((json.loads(x)["canvas"] for x in f.read_text(encoding="utf-8").splitlines() if '"canvas"' in x), "") if f.is_file() else ""
+    said = next((d["canvas"] for d in lines(video, name) if "canvas" in d), "")
     return said if isinstance(said, str) else ""
 
 
-@functools.cache
-def size(file: Path) -> tuple[int, int]:
-    with Image.open(file) as im:
-        return im.size
+def size(video: Path, name: str) -> tuple[int, int]:
+    """How large an element's drawing is, in its own px: every place on it is said in them."""
+    if said := told(video, name):
+        x0, y0, x1, y1 = said["box"]
+        return max(1, round((x1 - x0) * drawn_px(said))), max(1, round((y1 - y0) * drawn_px(said)))
+    if over := drawn_over(video, name):
+        return size(video, over)
+    if not (sheet := next((d["canvas"] for d in lines(video, name) if "canvas" in d), None)):
+        raise Fail(f"no element {name} in {video / 'elements'}")
+    return int(sheet[0]), int(sheet[1])
+
+
+def cutout(video: Path, name: str) -> Image.Image:
+    """An element as it was cut out of its picture, as large as its drawing."""
+    f = folder(video, name) / "cut.png"
+    im = pictures.read(f if f.is_file() else make(video, name))
+    return im if im.size == (wanted := size(video, name)) else im.resize(wanted, Image.LANCZOS)
+
+
+def image(video: Path, name: str) -> Path:
+    """An element's drawing as a picture."""
+    out = folder(video, name) / "element.png"
+    if not out.is_file():
+        size(video, name)
+        raise Fail(f"{name} is not drawn yet: python3 tools/vectors.py {video} {name}")
+    return out
+
+
+def larger(video: Path, name: str, k: float) -> Path:
+    """The same picture, k px to one of its own: a drawing is as sharp at any size, so VectorCraft draws it again for a scene that comes near."""
+    if k <= 1:
+        return image(video, name)
+    from lib import craft
+    wide = min(math.ceil(size(video, name)[0] * k / 320) * 320, 8192)      # one for all the scenes that come about as near
+    out = image(video, name).with_name(f"element-{wide}.png")
+    if not out.is_file():
+        craft.picture(out.with_name("drawing.vectorcraft"), out, wide)
+    return out
+
+
+def digest(video: Path, name: str) -> str:
+    """What an element is drawn from, short, but for how many shapes it has: more of them for a later chapter change no scene before it."""
+    f = folder(video, name) / "drawn.json"
+    return json.loads(f.read_text(encoding="utf-8"))["of"] if f.is_file() else "none"
+
+
+def seen(video: Path, name: str) -> int:
+    """How many px of the frame an element's longer side ever takes, as the rows of all the chapters say; 0 when none does."""
+    return max((row.seen for _, plan in plans(video) if (row := plan.elements.get(name))), default=0)
+
+
+def plans(video: Path) -> list[tuple[str, Plan]]:
+    out = []
+    for d in sorted((video / "chapters").glob("C[0-9][0-9]")):
+        with contextlib.suppress(Fail):
+            out.append((d.name, Plan(newest(d, "chapter"), [])))
+    return out
 
 
 def owners(video: Path) -> dict[str, tuple[str, ElementRow]]:
     """Every element that a chapter's plan makes: which chapter, and its row."""
     out = {}
-    for d in sorted((video / "chapters").glob("C[0-9][0-9]")):
-        try:
-            plan = Plan(newest(d, "chapter"), [])
-        except Fail:
-            continue
-        out |= {n: (d.name, r) for n, r in plan.elements.items() if r.source != "library" and n not in out}
+    for cid, plan in plans(video):
+        out |= {n: (cid, r) for n, r in plan.elements.items() if r.source != "library" and n not in out}
     return out

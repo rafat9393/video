@@ -58,7 +58,7 @@ def ruled(im: Image.Image, at: tuple | None = None, wide: int = 1500) -> Image.I
     """A picture, or a part of it (left, top, width, height), under a grid numbered in its own pixels."""
     left, top, w, h = at or (0, 0, *im.size)
     k = min(wide / w, wide * 0.8 / h)
-    out = sheets.small(im.crop((left, top, left + w, top + h)), round(w * k), round(h * k))
+    out = sheets.small(im.crop((left, top, left + w, top + h)), round(w * k), round(h * k), ground="#6E7078")
     draw, step = ImageDraw.Draw(out), next(s for s in (10, 20, 50, 100, 200, 500, 1000) if max(w, h) / s <= 16)
     for v in range(-(-left // step) * step, left + w, step):
         x = (v - left) * k

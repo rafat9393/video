@@ -31,12 +31,12 @@ class Tile:
     ok: bool = True
 
 
-def small(im: Image.Image, wide: int, high: int = 0, safe: bool = False) -> Image.Image:
-    """A picture inside a box of this size, by default the frame's shape, on the sheet's own ground."""
+def small(im: Image.Image, wide: int, high: int = 0, safe: bool = False, ground: str = BACK) -> Image.Image:
+    """A picture inside a box of this size, by default the frame's shape, on the sheet's own ground or another."""
     high = high or round(wide * H / W)
     k = min(wide / im.width, high / im.height)
     part = im.convert("RGBA").resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-    out = Image.new("RGB", (wide, high), BACK)
+    out = Image.new("RGB", (wide, high), ground)
     out.paste(part, ((wide - part.width) // 2, (high - part.height) // 2), part)
     if safe:
         ImageDraw.Draw(out).rectangle([v * wide // W for v in SAFE], outline="#8A8A96")

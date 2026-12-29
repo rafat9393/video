@@ -1,6 +1,6 @@
 ---
 name: effectcraft-scenes
-description: Compose a chapter's scenes in depth in EffectCraft from their elements, light them as one place, and move them. Stage 03 for the composition and its light, stage 04 for the motion, and whenever either is changed.
+description: Compose a chapter's scenes in depth in EffectCraft from the drawings of their elements, light them as one place, and move them. Stage 03 for the composition and its light, stage 04 for the motion, and whenever either is changed.
 ---
 
 # المشاهد في EffectCraft
@@ -18,17 +18,17 @@ description: Compose a chapter's scenes in depth in EffectCraft from their eleme
 
 ## 2. الضوء والجو
 
-العناصر من مصادر شتى، وهذا ما يجعلها مكانًا واحدًا. وضوء الستايل وجهته هما الحكم.
+العناصر رسوم بلا هواء بينها ولا توهج ولا ظل ناعم: هذا كله يُصنع هنا فوقها، وهو ما يجعلها مكانًا واحدًا. و«الهوية» و«الجو» في الستايل هما الحكم.
 
 | المطلوب | الطريق |
 |---|---|
 | حافة مضيئة تفصل الجسد عما خلفه | `style` من نوع `innerShadow` بمزج `Linear Dodge (Add)` أو `Screen`، ولون الضوء، و`angle` جهته، و`"useGlobalLight": false` |
-| عنصر بألوان غير ألوان المكان | `effect` عليه وحده: `Curves` أو `Levels` أو `Hue/Saturation` أو `Photo Filter`. وصورة قديمة بلا لون تأخذ مسحة المكان بـ`Tint` جزئي |
+| عنصر بألوان غير ألوان المكان | `effect` عليه وحده: `Curves` أو `Levels` أو `Hue/Saturation` أو `Photo Filter`. وما بقي غريبًا يُعدَّل في رسمه بـ`colors` |
 | ضوء يقع على المشهد كله وينتقل | `light` من نوع `Spot` أو `Point`، ومعه `Ambient` خافت حتى لا يسود ما لا يصله |
 | ضباب وهواء بين الطبقات | `solid` في بُعد بينها عليه `Fractal Noise`، بشفافية أو بمزج `Screen`، و`evolution` يتحرك |
 | غبار وشرر ومطر | `solid` في بُعده عليه `Particle Emitter 3D` أو `Particle Emitter 2D` |
 | أشعة وتوهج | `Light Rays` و`Glow` على العنصر المضيء نفسه |
-| معدن أو نقش على مرسوم | `bevelEmboss` و`gradientOverlay` عليه |
+| معدن أو نقش على خط أو شكل من «رسم» | `bevelEmboss` و`gradientOverlay` عليه |
 | موضع هادئ للنص | `solid` داكن شفاف بلا حواف تُرى (`Gaussian Blur`، أو `Linear Wipe` بـ`feather`) خلفه في العمق |
 | لون واحد يجمع كل شيء، وحبيبات، وإظلام الأطراف | `effect` على `"scene"`: `Color Grading`، و`Add Grain`، و`Vignette` |
 

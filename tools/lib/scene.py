@@ -22,7 +22,9 @@ KEYS = {"add": PLACED | {"size", "flip", "anchor"}, "solid": PLACED | {"size", "
         "camera": set(), "effect": {"on", "values", "as"}, "style": {"on", "values", "as"}, "act": {"of", "at", "until"}, "swap": {"to", "at"},
         "remove": {"at"}, "sound": {"at"}, "cmd": {"params", "as"}, "move": {"at", "for", "to", "by", "from", "ease"}}
 CAMERA = {"x": W / 2, "y": H / 2, "zoom": 1, "roll": 0, "tilt": 0, "turn": 0, "focus": 0, "aperture": 0}
-SOFT = 2.0      # a picture shown larger than this many times its own pixels is soft
+SOFT = 2.5      # a drawing shown larger than this many times the pixels of the picture that it was drawn from has too little in it
+NEARER = 1.4      # and one shown so many times larger than its row says, too few shapes; an act, too few pixels
+LARGEST = 4096      # px: the longer side of a picture that a scene takes
 
 
 @dataclass
@@ -142,14 +144,15 @@ class Plan:
             raise ValueError(f"nothing named {name} stands before it")
         return self.items[name]
 
-    def element(self, name: str) -> Path:
+    def element(self, name: str) -> tuple[int, int]:
+        """The size of an element that is drawn."""
         if name not in self.chapter.elements:
             raise ValueError(f"«العناصر» has no {name}")
-        return library.image(self.scene.video, name)
+        library.image(self.scene.video, name)
+        return library.size(self.scene.video, name)
 
     def _add(self, n: int, d: dict) -> None:
-        file, name = self.element(d["add"]), str(d.get("as") or d["add"])
-        wide, high = library.size(file)
+        (wide, high), name = self.element(d["add"]), str(d.get("as") or d["add"])
         place = self.chapter.elements[d["add"]].kind == "place" or library.told(self.scene.video, d["add"]).get("kind") == "place"
         d = self.at_home(d, wide, high, place)
         item = self.stand(n, name, "picture", d)
@@ -282,9 +285,20 @@ class Plan:
         return max(item.own * item.seen(f, self.camera) for f in frames)
 
     def soft(self) -> list[str]:
-        """The pictures that are shown larger than their own pixels bear."""
-        big = [(i, self.largest(i)) for i in self.items.values() if i.kind == "picture"]
-        return [f"{i.name} is shown {k:.1f} times the size of its picture, {i.wide[0]}×{i.wide[1]} px: it bears {SOFT:g}; a larger picture of it, or a smaller place" for i, k in big if k > SOFT]
+        """What is shown larger than it was drawn for."""
+        out, video = [], self.scene.video
+        for i in (i for i in self.items.values() if i.kind == "picture"):
+            k = self.largest(i)
+            for name in dict.fromkeys(s.element for s in i.shows):
+                said, px = library.told(video, name), round(k * max(i.wide))
+                if said and (times := k * library.drawn_px(said)) > SOFT:
+                    out.append(f"{i.name} is shown {times:.1f} times the size of the picture that it is drawn from: it bears {SOFT:g}; a larger picture of it, or a smaller place")
+                elif said and said["kind"] != "place" and px > NEARER * (was := library.seen(video, name) or px):
+                    out.append(f"{name} is seen {px} px large, and its row says {was}: the number in its row, then vectors.py {video} {name}, and what the drawing changed")
+            for s in i.shows:
+                if s.act and k > NEARER * (was := acts.made(video, s.element, s.act)["scale"]):
+                    out.append(f'{s.element}/{s.act} is seen {k / was:.1f} times the size it was drawn at: "large": {min(k, 2):.1f} in its first line, then act.py {video} {s.element}')
+        return out
 
     def moments(self, most: int = 9) -> list[int]:
         """The frames that tell the scene: its first, its last, and those on which something has come to rest or has changed."""
@@ -320,7 +334,7 @@ class Plan:
         h.update(json.dumps([sc.frames, self.face, self.ink, self.accent, {x: sc.times[x] for x in sc.lines},
                              [(t.id, t.text, t.size) for t in self.chapter.texts.values() if t.scene == sc.id]]).encode())
         for name in dict.fromkeys((s.element, s.act) for i in self.items.values() for s in i.shows):
-            h.update(pictures.digest(library.image(sc.video, name[0]), *([library.folder(sc.video, name[0]) / f"{name[1]}.jsonl"] if name[1] else [])).encode())
+            h.update((library.digest(sc.video, name[0]) + (pictures.digest(library.folder(sc.video, name[0]) / f"{name[1]}.jsonl") if name[1] else "")).encode())
         return h.hexdigest()[:16]
 
 
@@ -330,7 +344,7 @@ class Plan:
 class Laid:
     """What an element shows, each on the same canvas, so that one takes the place of another without a jump."""
     box: tuple      # the canvas in the element's own px: left, top, right, bottom
-    scale: float      # px of its files for one of the element's
+    scale: float      # px of its files for one of its first element's
     files: dict = made(default_factory=dict)      # (element, act) -> its picture, or the folder of its frames
     acts: dict = made(default_factory=dict)
 
@@ -338,40 +352,39 @@ class Laid:
 def lay(plan: Plan, item: Item, out: Path) -> Laid:
     """Writes an element's pictures at the size they are shown at, so that EffectCraft takes them pixel for pixel."""
     video, first, flip = plan.scene.video, item.shows[0].element, bool(item.said.get("flip"))
-    where, boxes = {}, []
+    where, boxes, sharp, laid_acts = {}, [], [], {}
     for element, act in dict.fromkeys(x for s in item.shows for x in ((s.element, s.act), *([(s.element, "")] if s.end is not None else []))):
         x, y, k = over(video, first, element, item)
-        size, at, own = library.size(library.image(video, element)), (0, 0), 1.0
+        size, at = library.size(video, element), (0, 0)
         if act:
-            said = acts.made(video, element, act)
-            size, at, own = said["size"], said["corner"], said["scale"]
+            laid_acts[element, act] = said = acts.made(video, element, act)
+            size, at = [v / said["scale"] for v in said["size"]], said["corner"]
+            sharp.append(said["scale"] / k)
         left, top = x + at[0] * k, y + at[1] * k
-        where[element, act] = (left, top, k / own)
-        boxes.append((left, top, left + size[0] * k / own, top + size[1] * k / own))
+        where[element, act] = (left, top, size[0] * k, size[1] * k, k)
+        boxes.append((left, top, left + size[0] * k, top + size[1] * k))
     box = tuple(f(b[i] for b in boxes) for i, f in enumerate((min, min, max, max)))
-    laid = Laid(box, min(1.0, plan.largest(item)))
+    laid = Laid(box, min(plan.largest(item), LARGEST / max(box[2] - box[0], box[3] - box[1]), *sharp), acts=laid_acts)      # an act is as sharp as it was drawn
     canvas = max(1, round((box[2] - box[0]) * laid.scale)), max(1, round((box[3] - box[1]) * laid.scale))
 
-    def put(im: Image.Image, left: float, top: float, k: float) -> Image.Image:
-        size = max(1, round(im.width * k * laid.scale)), max(1, round(im.height * k * laid.scale))
+    def put(im: Image.Image, left: float, top: float, wide: float, high: float) -> Image.Image:
+        size = max(1, round(wide * laid.scale)), max(1, round(high * laid.scale))
         im = im if size == im.size else im.resize(size, Image.LANCZOS)
         if size != canvas:
             whole = Image.new("RGBA", canvas)
             whole.paste(im, (round((left - box[0]) * laid.scale), round((top - box[1]) * laid.scale)))
             im = whole
         return ImageOps.mirror(im) if flip else im
-    for (element, act), (left, top, k) in where.items():
-        source = library.folder(video, element) / act if act else library.image(video, element)
+    for (element, act), (*at, k) in where.items():
         name = f"{item.name}-{element}{'-' + act if act else ''}"
         if act:
-            laid.acts[element, act] = acts.made(video, element, act)
             target = out / name
             target.mkdir(parents=True)
-            for f in sorted(source.glob("frame_*.png")):
-                put(pictures.read(f), left, top, k).save(target / f.name, compress_level=1)
+            for f in sorted((library.folder(video, element) / act).glob("frame_*.png")):
+                put(pictures.read(f), *at).save(target / f.name, compress_level=1)
         else:
             target = out / f"{name}.png"
-            put(pictures.read(source), left, top, k).save(target, compress_level=1)
+            put(pictures.read(library.larger(video, element, k * laid.scale)), *at).save(target, compress_level=1)
         laid.files[element, act] = target
     return laid
 
@@ -383,7 +396,8 @@ def over(video: Path, first: str, other: str, item: Item) -> tuple[float, float,
         return 0, 0, 1.0
     a, b = library.told(video, first), library.told(video, other)
     if a and b and a["size"] == b["size"]:
-        return b["box"][0] - a["box"][0], b["box"][1] - a["box"][1], 1.0
-    (w, h), (w2, h2) = item.wide, library.size(library.image(video, other))
+        px = library.drawn_px(a)
+        return (b["box"][0] - a["box"][0]) * px, (b["box"][1] - a["box"][1]) * px, px / library.drawn_px(b)
+    (w, h), (w2, h2) = item.wide, library.size(video, other)
     k = h / h2
     return item.anchor[0] * (w - w2 * k), item.anchor[1] * (h - h2 * k), k

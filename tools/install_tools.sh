@@ -6,9 +6,9 @@
 #
 # Where: the folder this repository was cloned into as tools/repo, or VIDEO_ROOT, or ~/video (as lib/paths.py finds it), in tools/.
 # Never in a video's folder.
-# Needs: Linux x86_64 or aarch64, the network, curl, Python 3.12 or newer, ffmpeg.
+# Needs: Linux x86_64 or aarch64, the network, curl, Python 3.12 or newer, ffmpeg, the cairo library.
 # From: VectorCraft, AniCraft, EffectCraft and FilmCraft, the GitHub releases of storytold/<app>, checked against each release's
-# SHA256SUMS.txt; the fonts, google/fonts at the pinned commit, checked against pins.env; Pillow and numpy, PyPI, in a venv.
+# SHA256SUMS.txt; the fonts, google/fonts at the pinned commit, checked against pins.env; Pillow, numpy and CairoSVG, PyPI, in a venv.
 # Each line says ok or FAIL. Exit 1 when something is missing.
 set -u -o pipefail      # no -e: every part is tried and reported
 unset PYTHONPATH      # pip would take a package it finds there for installed, and leave it out of the venv
@@ -55,7 +55,7 @@ font() {  # path in google/fonts, sha256
 }
 
 python_packages() {
-  local want="Pillow==$PILLOW_VERSION numpy==$NUMPY_VERSION" py="$T/venv/bin/python" p
+  local want="Pillow==$PILLOW_VERSION numpy==$NUMPY_VERSION cairosvg==$CAIROSVG_VERSION" py="$T/venv/bin/python" p
   if [ ! -x "$py" ]; then
     for p in python3 python3.14 python3.13 python3.12; do
       "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null && { "$p" -m venv "$T/venv" || true; break; }
@@ -80,6 +80,7 @@ font "ofl/arefruqaa/ArefRuqaa-Bold.ttf" "$RUQAA_SHA" &
 font "ofl/notonaskharabic/NotoNaskhArabic[wght].ttf" "$NASKH_SHA" &
 python_packages &
 wait
+"$T/venv/bin/python" -c 'import cairosvg' 2>/dev/null || echo "FAIL cairosvg finds no cairo library: install it with the system's package manager (apt-get install -y libcairo2)"
 command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || echo "FAIL no ffmpeg: install it with the system's package manager (apt-get install -y ffmpeg)"
 
 echo

@@ -3,9 +3,9 @@
 
   python3 tools/style.py <video>
 
-The looks, as they are given (png, jpg or webp): style/look-1 … style/look-4. It draws style/looks-v<k>.png, the four side by side; and once the
-file names one of them, style/board-v<k>.png: that one large, with the video's title in every title typeface, and the sizes of the text in the
-style's own.
+The looks, as they are given (png, jpg or webp): style/look-1 … style/look-4. Each is drawn by itself with «غنى الرسم», as the video's elements will be,
+and it draws style/looks-v<k>.png, the four side by side; and once the file names one of them, style/board-v<k>.png: that one large, a part of it
+beside its picture, the video's title in every title typeface, and the sizes of the text in the style's own.
 
 FAIL (exit 1): a look that is not there; a field of the file without its value; a typeface that is not one of those installed; a colour of the
 text that does not stand out from the look it was chosen on (4.5:1) anywhere wide enough for the title.
@@ -13,16 +13,34 @@ text that does not stand out from the look it was chosen on (4.5:1) anywhere wid
 from __future__ import annotations
 
 import argparse
+import os
+from concurrent.futures import ProcessPoolExecutor
 
 from lib import paths, record
 
-ASKED = "أيها يحمل موضوع الفيديو كله لا مشهده وحده؟ وهل يختلف كل منها عن الآخر فعلًا في ضوئه وألوانه وتكوينه، وفيه عمق يُرى: مقدمة ووسط وخلفية؟"
-FIELDS = {"المشهد النموذج": 1, "الهوية": 6, "خط العناوين": 0, "لون النص": 0, "لون التمييز": 0, "الكاميرا والحركة": 3, "جو الموسيقى": 2}
+ASKED = "الأربعة كما سيرسمها الفيديو. أيها يحمل موضوعه كله لا مشهده وحده، ويبقى بعد رسمه واضح الوجوه والمواد والضوء؟ وهل يختلف كل منها عن الآخر فعلًا في ضوئه وألوانه وتكوينه، وفيه عمق يُرى: مقدمة ووسط وخلفية؟"
+FIELDS = {"المشهد النموذج": 1, "الهوية": 6, "الجو": 2, "غنى الرسم": 0, "خط العناوين": 0, "لون النص": 0, "لون التمييز": 0, "الكاميرا والحركة": 3, "جو الموسيقى": 2}
+
+
+def drawn(job: tuple):
+    """A look as it is drawn, kept until it is another or is drawn richer."""
+    file, most = job
+    from lib import drawing, pictures
+    from PIL import Image
+    out = file.parent / "drawn" / f"{file.stem}-{pictures.digest(file)}-{most}.png"
+    if not out.is_file():
+        for old in out.parent.glob(f"{file.stem}-*.png"):
+            old.unlink()
+        out.parent.mkdir(exist_ok=True)
+        drawing.sample(pictures.framed(pictures.read(file)), most).save(out)
+    with Image.open(out) as im:
+        return im.convert("RGB")
 
 
 def check(video) -> int:
-    from PIL import Image
-    from lib import cards, pictures, sheets
+    import numpy as np
+    from PIL import Image, ImageFilter
+    from lib import cards, drawing, pictures, sheets
     from lib.frame import CONTRAST, H, SIZES, W, contrast, rgb
     from lib.script import colour, field, filled, script_of
     file, folder = paths.newest(video / "style", "style"), video / "style"
@@ -30,7 +48,12 @@ def check(video) -> int:
     pictures.lighter(folder)
     looks = {n: pictures.find(folder, f"look-{n}") for n in range(1, 5)}
     fails += [f"look-{n}: no picture in {folder}" for n, f in looks.items() if not f]
-    looks = {n: pictures.framed(pictures.read(f)) for n, f in looks.items() if f}
+    files, looks = {n: f for n, f in looks.items() if f}, {}
+    try:
+        with ProcessPoolExecutor(min(os.cpu_count() or 1, 4)) as pool:
+            looks = dict(zip(files, pool.map(drawn, [(f, drawing.PLACE * drawing.richness(video)) for f in files.values()])))
+    except paths.Fail as e:
+        fails.append(str(e))
     if looks:
         seen.append(sheets.saved(sheets.grid([sheets.Tile(sheets.small(im, 900), f"look-{n}") for n, im in looks.items()], 2), folder / f"looks-v{version}.png"))
     fails += [f"«{name}» is empty" for name, least in FIELDS.items() if not filled(field(text, name), least) or not field(text, name) or "<" in field(text, name)]
@@ -48,7 +71,9 @@ def check(video) -> int:
             stands = (contrast(tiny, rgb(c)) >= CONTRAST).mean()
             if stands < 0.15:
                 fails.append(f"«{what}» {c} stands out from {stands:.0%} of look-{one}: text needs a calm area where it does")
-        rows = [sheets.small(im, 1500)]
+        was = pictures.framed(pictures.read(files[one]))
+        near = min(((x, y) for x in range(0, W - 700, 100) for y in range(0, H - 500, 100)), key=lambda p: -np.asarray(was.crop((*p, p[0] + 700, p[1] + 500)).convert("L").filter(ImageFilter.FIND_EDGES)).mean())
+        rows = [sheets.small(im, 1500), sheets.stack([sheets.small(x.crop((*near, near[0] + 700, near[1] + 500)), 743, 531) for x in (was, im)], down=False)]
         faces = []
         for name in cards.TITLES:
             c = cards.card(title, "t-title", name, ink, accent, 0.5)
