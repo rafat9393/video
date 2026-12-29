@@ -13,7 +13,7 @@ SCENE = re.compile(r"S\d{2}-\d{2}")
 TEXT = re.compile(r"T\d{2}-\d{2}")
 NAME = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"      # an element's name, or an act's
 SCENE_FIELDS = ("ماذا نرى", "التحول", "التكوين والعمق")
-KINDS = {"مكان": "place", "شيء": "thing"}
+KINDS = {"خلفية": "background", "شيء": "thing"}
 SOURCES = {"مشهد": "scene", "مولدة": "made", "ويب": "web", "رسم": "drawn", "مكتبة": "library"}
 NOTHING = "لا شيء"
 

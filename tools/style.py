@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from lib import paths, record
 
-ASKED = "الأربعة كما سيرسمها الفيديو. أيها يحمل موضوعه كله لا مشهده وحده، ويبقى بعد رسمه واضح الوجوه والمواد والضوء؟ وهل يختلف كل منها عن الآخر فعلًا في ضوئه وألوانه وتكوينه، وفيه عمق يُرى: مقدمة ووسط وخلفية؟"
+ASKED = "الأربعة كما سيرسمها الفيديو. هل كل منها كولاج من عناصر مقصوصة في طبقات، لا لقطة من فيلم؟ وأيها يحمل موضوعه كله لا مشهده وحده، ويبقى بعد رسمه واضح الوجوه والمواد والضوء؟ وهل يختلف كل منها عن الآخر فعلًا في تكوينه وألوانه وضوئه؟"
 FIELDS = {"المشهد النموذج": 1, "الهوية": 6, "الجو": 2, "غنى الرسم": 0, "خط العناوين": 0, "لون النص": 0, "لون التمييز": 0, "الكاميرا والحركة": 3, "جو الموسيقى": 2}
 
 
@@ -51,7 +51,7 @@ def check(video) -> int:
     files, looks = {n: f for n, f in looks.items() if f}, {}
     try:
         with ProcessPoolExecutor(min(os.cpu_count() or 1, 4)) as pool:
-            looks = dict(zip(files, pool.map(drawn, [(f, drawing.PLACE * drawing.richness(video)) for f in files.values()])))
+            looks = dict(zip(files, pool.map(drawn, [(f, drawing.BACKGROUND * drawing.richness(video)) for f in files.values()])))
     except paths.Fail as e:
         fails.append(str(e))
     if looks:

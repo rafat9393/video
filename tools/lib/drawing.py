@@ -16,7 +16,7 @@ from lib.script import field, style_of
 
 KEYS = {"canvas": set(), "detail": set(), "under": set(), "colors": {"outline", "word", "without"}, "part": {"pivot", "outline", "word", "without", "behind"}, "joint": {"at", "to"}, "command": {"params", "as"}}
 COLOURS = {"light", "contrast", "saturation", "tint", "much"}
-PLACE = 4          # times as many shapes for a place: it is the whole frame, and never moves by itself
+BACKGROUND = 4     # times as many shapes for one: it is the whole frame, and never moves by itself
 OFF = 30           # of 255: how far a block of a picture may be from the same block of another
 BLOCKS = 0.05      # of them, more of which are farther off than that when two pictures are not the same drawing
 
@@ -32,7 +32,7 @@ def richness(video: Path) -> int:
 def count(video: Path, name: str) -> int:
     """How many shapes an element is drawn with, for how large it is ever seen."""
     detail = next((float(d["detail"]) for d in library.lines(video, name) if isinstance(d.get("detail"), (int, float))), 1)
-    much = PLACE if library.told(video, name).get("kind") == "place" else min(max((library.seen(video, name) or H) / H, 0.25), PLACE)
+    much = BACKGROUND if library.told(video, name).get("kind") == "background" else min(max((library.seen(video, name) or H) / H, 0.25), BACKGROUND)
     return round(richness(video) * much * detail)
 
 
@@ -90,16 +90,16 @@ class Drawing:
             colour(d["colors"].get("tint", "#000000"))
             self.colours.append((n, d))
         elif kind == "part":
-            if self.said.get("kind") == "place":
-                raise ValueError("a place stays as it is: what moves in it is an element of its own")
+            if self.said.get("kind") == "background":
+                raise ValueError("a background stays as it is: what moves in it is an element of its own")
             if not ("outline" in d) ^ ("word" in d):
                 raise ValueError('a part has "outline", drawn on the element\'s grid, or "word", which SAM 3 finds it by')
             d["pivot"] = [float(v) for v in d["pivot"]]
             self.named(d["part"])
             self.cuts.append((n, d))
         elif kind == "joint":
-            if self.said.get("kind") == "place":
-                raise ValueError("a place stays as it is: what bends in it is an element of its own")
+            if self.said.get("kind") == "background":
+                raise ValueError("a background stays as it is: what bends in it is an element of its own")
             self.named(d["joint"])
             self.joints.append(bend.joint(d))
         elif kind == "command":

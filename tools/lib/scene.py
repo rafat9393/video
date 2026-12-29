@@ -153,20 +153,20 @@ class Plan:
 
     def _add(self, n: int, d: dict) -> None:
         (wide, high), name = self.element(d["add"]), str(d.get("as") or d["add"])
-        place = self.chapter.elements[d["add"]].kind == "place" or library.told(self.scene.video, d["add"]).get("kind") == "place"
-        d = self.at_home(d, wide, high, place)
+        behind = self.chapter.elements[d["add"]].kind == "background" or library.told(self.scene.video, d["add"]).get("kind") == "background"
+        d = self.at_home(d, wide, high, behind)
         item = self.stand(n, name, "picture", d)
         item.wide, item.k, item.shows = (wide, high), d["size"] / max(wide, high), [Show(item.start, d["add"])]
         if "anchor" in d:
             item.anchor = tuple(float(v) for v in d["anchor"])
 
-    def at_home(self, d: dict, wide: int, high: int, place: bool) -> dict:
-        """Where it stands when its line does not say: a place fills the frame, and a thing is where it was in the picture of this scene."""
+    def at_home(self, d: dict, wide: int, high: int, behind: bool) -> dict:
+        """Where it stands when its line does not say: a background fills the frame, and a thing is where it was in the picture of this scene."""
         if {"x", "y", "size"} <= set(d):
             return d
         if d.get("in") and (on := self.found(d["in"])).shows and library.drawn_over(self.scene.video, d["add"]) == on.shows[0].element:
             return {"x": on.wide[0] / 2, "y": on.wide[1] / 2, "size": max(on.wide), **d}      # it lies on it as it was drawn
-        if place:
+        if behind:
             home = {"x": W / 2, "y": H / 2, "size": max(W / wide, H / high) * max(wide, high)}
         else:
             said, ax, ay = library.told(self.scene.video, d["add"]), *(d.get("anchor") or (0.5, 0.5))
@@ -293,7 +293,7 @@ class Plan:
                 said, px = library.told(video, name), round(k * max(i.wide))
                 if said and (times := k * library.drawn_px(said)) > SOFT:
                     out.append(f"{i.name} is shown {times:.1f} times the size of the picture that it is drawn from: it bears {SOFT:g}; a larger picture of it, or a smaller place")
-                elif said and said["kind"] != "place" and px > NEARER * (was := library.seen(video, name) or px):
+                elif said and said["kind"] != "background" and px > NEARER * (was := library.seen(video, name) or px):
                     out.append(f"{name} is seen {px} px large, and its row says {was}: the number in its row, then vectors.py {video} {name}, and what the drawing changed")
             for s in i.shows:
                 if s.act and k > NEARER * (was := acts.made(video, s.element, s.act)["scale"]):

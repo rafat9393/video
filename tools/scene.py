@@ -10,10 +10,10 @@ stage 04. Times are seconds from the scene's start, or a line of the voice: "L01
 1920×1080 frame, as they are seen before the camera moves; "depth" is how far behind the frame a thing stands (below 0, in front of it): what is far
 moves less than what is near when the camera moves. What is added later stands before what was added earlier when both are as far.
 
-  {"add": "<place>", "depth": 1500}
+  {"add": "<background>", "depth": 1500}
   {"add": "<name>", "x": 620, "y": 640, "size": 900, "depth": 200}
   {"solid": "haze", "color": "#1A2230", "depth": 600, "alpha": 0.4, "blend": "Screen"}
-  {"line": "route", "points": [[420, 300], [610, 340, 540, 260, 680, 420], [900, 380]], "in": "<place>", "color": "#rrggbb", "width": 7}
+  {"line": "route", "points": [[420, 300], [610, 340, 540, 260, 680, 420], [900, 380]], "in": "<background>", "color": "#rrggbb", "width": 7}
   {"text": "T01-01", "x": 1330, "y": 300, "depth": -100, "at": "L01-02"}
   {"light": "key", "kind": "Point", "x": 400, "y": 200, "depth": -600, "color": "#rrggbb", "intensity": 110}
   {"camera": {"zoom": 1.05, "aperture": 30, "focus": 200}}
@@ -27,7 +27,7 @@ moves less than what is near when the camera moves. What is added later stands b
   {"sound": "<what is heard>", "at": 2.1}
   {"cmd": "layer.setSwitch", "params": {"layers": ["@<name>"], "switch": "motionBlur", "value": true}}
 
-add     an element of «العناصر». "size": px of its longer side. With no place, a place fills the frame, and a thing cut out of this scene's picture
+add     an element of «العناصر». "size": px of its longer side. With no place said, a background fills the frame, and a thing cut out of this scene's picture
         stands where it was in it, as a drawing made over another element does "in" that one. "anchor": the point of it that x, y are of, and that
         it turns and grows about, [0.5, 1] its middle at the foot. "flip": true, it faces the other way.
 solid   a sheet of one colour over the whole frame and past it, for light, haze and dust; "size": [w, h] another.
@@ -62,7 +62,7 @@ from pathlib import Path
 
 from lib import paths, record
 
-ASKED = ("اللحظات: هل يُعرف في كل منها ما يُقال فيها وحدها، بلا كلام؟ وهل تسبق العين إلى البؤرة، وينفصل القريب عن البعيد، ويقف كل شيء في مكان واحد بضوء واحد؟\n"
+ASKED = ("اللحظات: هل يُعرف في كل منها ما يُقال فيها وحدها، بلا كلام؟ وهل تعرف العين أين تنظر أولًا، ويُرى تباعد الطبقات، ويبدو كل ما فيها من عمل واحد؟\n"
          "وتتابعها: هل يحدث «التحول» أمام العين ما دام الكلام، ويُرى على هاتف؟")
 EMPTY = 0.002      # of the frame
 
@@ -164,7 +164,7 @@ def bare(b, out: Path) -> list[str]:
         if hole.mean() > EMPTY:
             y, x = np.argwhere(hole).mean(0)
             side = "left" if x < w * 0.35 else "right" if x > w * 0.65 else "top" if y < h * 0.35 else "bottom" if y > h * 0.65 else "middle"
-            fails.append(f"at {f / FPS:.2f} s the frame is not full, at its {side} ({hole.mean():.1%}): a larger place, or the camera stays nearer to its middle")
+            fails.append(f"at {f / FPS:.2f} s the frame is not full, at its {side} ({hole.mean():.1%}): a larger background, or the camera stays nearer to its middle")
             break
     return fails
 

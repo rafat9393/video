@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pictures of a chapter: every scene whole, then the elements of the scenes, each cut out of its picture, to be drawn from it (tools/vectors.py).
+"""The pictures of a chapter: every scene as a collage in one picture, then the elements of the scenes, each cut out of its picture, to be drawn from it (tools/vectors.py).
 Every choice is made by looking.
 
   python3 tools/images.py sheet <video> C01                     # the chapter's scenes, each in one picture, side by side
@@ -14,7 +14,7 @@ Every choice is made by looking.
         --at 320,100,400,300      a part of it, larger: left, top, width, height
 
 The files, as they are given (png, jpg or webp): chapters/C01/images/S01-01 …, a picture for each scene; elements/<name>/source for each element
-that has a picture of its own. A place is taken whole. A thing on a flat green or blue ground is cut by its ground, one with a transparent ground
+that has a picture of its own. A background is taken whole. A thing on a flat green or blue ground is cut by its ground, one with a transparent ground
 is taken as it is, and any other by SAM 3, which is asked for the word in its row: «man» is all the men in the picture, «man 2» the second
 from the left. With the cuts come the grids of the elements that move by themselves, for their joints.
 """
@@ -25,8 +25,8 @@ from pathlib import Path
 
 from lib import paths, record
 
-ASKED = {"scenes": ("كل صورة وحدها أولًا: يُكتب في «الجولات» ما يُرى فيها، كما يسميه من لم يقرأ الاسكربت؛ ثم تُقرأ بطاقتها: هل هو «ماذا نرى»؟ هل فيها بؤرة تسبق إليها العين، ومقدمة ووسط وخلفية ينفصل بعضها عن بعض، وكل جسد فيها سليم؟\n"
-                    "ثم معًا: هل كلها من فيديو واحد، بضوئه وألوانه؟ وهل يختلف كل مشهد عن جاره في زاويته وقربه؟ وهل كل معروف هو نفسه؟"),
+ASKED = {"scenes": ("كل صورة وحدها أولًا: يُكتب في «الجولات» ما يُرى فيها، كما يسميه من لم يقرأ الاسكربت؛ ثم تُقرأ بطاقتها: هل هو «ماذا نرى»؟ وهل هي كولاج من عناصر كل منها كامل وحده في طبقته، لا لقطة من فيلم، وكل جسد فيها سليم؟\n"
+                    "ثم معًا: هل كلها من فيديو واحد، بضوئه وألوانه؟ وهل يختلف كل مشهد عن جاره في تكوينه؟ وهل كل معروف هو نفسه؟"),
          "elements": "كل عنصر على داكن وفاتح، وحافته مكبّرة: هل هو كامل، ولا شيء معه من غيره، وحافته نظيفة بلا هالة ولا قضم؟ فالرسم يأخذه كما هو."}
 
 

@@ -1,4 +1,4 @@
-"""The elements of the video, elements/<name>/, each made once and used by any chapter: a place that fills the frame, or a thing cut out of
+"""The elements of the video, elements/<name>/, each made once and used by any chapter: a background that fills the frame, or a thing cut out of
 its picture; and then drawn (lib/drawing.py). What is given stays beside what is made of it: source.png (or jpg, webp), cut.json and
 drawing.jsonl; then cut.png, and drawing.vectorcraft, drawing.svg and element.png, the drawing and its picture."""
 from __future__ import annotations
@@ -46,8 +46,8 @@ def due(video: Path, cid: str, row: ElementRow) -> bool:
 
 
 def whole(im: Image.Image, row: ElementRow) -> str:
-    """How an element is had from its picture with no outline: "place", "clear" on a transparent ground, "ground" on a pure one, or ""."""
-    return ("place" if row.kind == "place" else "clear" if im.mode == "RGBA" and im.getchannel("A").getextrema()[0] < 20 else
+    """How an element is had from its picture with no outline: "background", "clear" on a transparent ground, "ground" on a pure one, or ""."""
+    return ("background" if row.kind == "background" else "clear" if im.mode == "RGBA" and im.getchannel("A").getextrema()[0] < 20 else
             "ground" if row.source == "made" and cutting.ground(pixels(im))[1] >= cutting.FLAT else "")
 
 
@@ -65,7 +65,7 @@ def make(video: Path, name: str) -> Path:
     """cut.png from what cut.json says."""
     said, out = told(video, name), folder(video, name) / "cut.png"
     im = pictures.read(video / said["file"])
-    if said["way"] == "place":
+    if said["way"] == "background":
         im.convert("RGB").save(out)
     elif said["way"] == "clear":
         im.crop(said["box"]).save(out)
