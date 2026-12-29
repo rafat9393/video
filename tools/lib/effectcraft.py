@@ -5,48 +5,13 @@ import functools
 import json
 from pathlib import Path
 
-from lib.mcp import Session
-from lib.paths import program
-
-LONGEST = 3 * 3600      # s: the render of a scene on a machine with no graphics card
+from lib.craft import Craft, Refused
 
 
-class Refused(Exception):
-    """A step that EffectCraft refused."""
-
-    def __init__(self, command: str, params: dict, message: str):
-        super().__init__(message)
-        self.command, self.params, self.message = command, params, message
-
-
-class EffectCraft:
-    """It reads and writes files inside one folder alone."""
+class EffectCraft(Craft):
 
     def __init__(self, folder: Path):
-        self.session = Session([program("effectcraft"), "mcp", "--headless", "--automation-read-root", str(folder), "--automation-write-root", str(folder)], LONGEST)
-        self.steps: list[tuple[str, dict]] = []
-
-    def __enter__(self) -> EffectCraft:
-        return self
-
-    def __exit__(self, *_) -> None:
-        self.session.close()
-
-    def tool(self, tool_: str, **arguments):
-        got = self.session.call(tool_, arguments)
-        if got["isError"]:
-            raise Refused(tool_, arguments, got["text"])
-        return got["value"] if got["value"] is not None else got["text"]
-
-    def run(self, command: str, **params):
-        try:
-            got = self.tool("command_run", id=command, params=params)
-        except Refused as e:
-            raise Refused(command, params, e.message) from None
-        if isinstance(got, dict) and (wrong := [*(got.get("errors") or []), *(got.get("warnings") or [])]):
-            raise Refused(command, params, "; ".join(map(str, wrong)))
-        self.steps.append((command, params))
-        return got
+        super().__init__("effectcraft", folder)
 
     def batch(self, steps: list[tuple[str, dict]]) -> None:
         """Steps carried out as one; a refused one undoes them all."""

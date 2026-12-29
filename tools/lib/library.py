@@ -1,21 +1,16 @@
 """The elements of the video, elements/<name>/, each made once and used by any chapter: a background that fills the frame, or a thing cut out of
-its picture; and then drawn (lib/drawing.py). What is given stays beside what is made of it: source.png (or jpg, webp), cut.json and
-drawing.jsonl; then cut.png, and drawing.vectorcraft, drawing.svg and element.png, the drawing and its picture."""
+its picture. What is given stays beside what is made of it: source.png (or jpg, webp), photo.jsonl where it was put right first, cut.json; and element.png."""
 from __future__ import annotations
 
-import contextlib
+import functools
 import json
-import math
 from pathlib import Path
 
 from PIL import Image
 
-from lib import cutting, pictures
+from lib import cutting, photocraft, pictures
 from lib.paths import Fail, newest
 from lib.script import ElementRow, Plan
-
-SIDE = 1920      # px: the longer side of a drawing, a smaller thing drawn no more than so many times as large as its picture has it
-LARGER = 2
 
 
 def folder(video: Path, name: str) -> Path:
@@ -33,6 +28,17 @@ def source(video: Path, cid: str, row: ElementRow) -> Path:
     return file
 
 
+def picture(video: Path, cid: str, row: ElementRow) -> Path:
+    """The picture that a row's element is cut out of: its source, or what PhotoCraft made of it."""
+    return photocraft.put_right(video, row.name, source(video, cid, row))
+
+
+def given(video: Path, cid: str, row: ElementRow) -> str:
+    """What an element is made of, short: its picture, and what is done to it before it is cut."""
+    script = photocraft.script(video, row.name)
+    return pictures.digest(source(video, cid, row), *([script] if script.is_file() else []))
+
+
 def told(video: Path, name: str) -> dict:
     """cut.json: how the element was cut, and out of what."""
     f = folder(video, name) / "cut.json"
@@ -42,7 +48,7 @@ def told(video: Path, name: str) -> dict:
 def due(video: Path, cid: str, row: ElementRow) -> bool:
     """Whether an element is still to be made from its picture as it is now."""
     said = told(video, row.name)
-    return said.get("of") != pictures.digest(source(video, cid, row)) or said.get("word") != row.word or said.get("kind") != row.kind
+    return said.get("of") != given(video, cid, row) or said.get("word") != row.word or said.get("kind") != row.kind
 
 
 def whole(im: Image.Image, row: ElementRow) -> str:
@@ -52,46 +58,55 @@ def whole(im: Image.Image, row: ElementRow) -> str:
 
 
 def unknown(video: Path, cid: str, row: ElementRow) -> bool:
-    return not whole(pictures.read(source(video, cid, row)), row)
+    return not whole(pictures.read(picture(video, cid, row)), row)
 
 
 def outlines(video: Path, cid: str, row: ElementRow) -> list:
     """The outlines that an element was cut by, while its picture and its word are the same."""
     said = told(video, row.name)
-    return said.get("outlines", []) if (said.get("of"), said.get("word")) == (pictures.digest(source(video, cid, row)), row.word) else []
+    return said.get("outlines", []) if (said.get("of"), said.get("word")) == (given(video, cid, row), row.word) else []
 
 
 def make(video: Path, name: str) -> Path:
-    """cut.png from what cut.json says."""
-    said, out = told(video, name), folder(video, name) / "cut.png"
-    im = pictures.read(video / said["file"])
+    """element.png from what cut.json says."""
+    said, out = told(video, name), folder(video, name) / "element.png"
+    im = pictures.read(photocraft.put_right(video, name, video / said["file"]))
     if said["way"] == "background":
         im.convert("RGB").save(out)
     elif said["way"] == "clear":
         im.crop(said["box"]).save(out)
     else:
-        at = None if said["way"] == "ground" else cutting.mask(im.size, said["outlines"], said["without"])
-        piece, said["box"] = cutting.cut(im, at, said["edge"])
+        piece, said["box"] = taken(video, name, im, said)
         piece.save(out)
     return out
 
 
-def cut(video: Path, cid: str, row: ElementRow, lines: list, by_hand: bool, without: list, edge: int) -> dict:
+def taken(video: Path, name: str, im: Image.Image, said: dict) -> tuple[Image.Image, tuple]:
+    """A thing out of its picture, as cut.json says, and where it was in it."""
+    if said["way"] == "ground":
+        return cutting.cut(im, None)
+    soft = photocraft.hair(video, name, im, said["outlines"], said["without"], said["hair"], said["brush"]) if said.get("hair") else None
+    return cutting.cut(im, cutting.mask(im.size, said["outlines"], said["without"]), said["edge"], soft)
+
+
+def cut(video: Path, cid: str, row: ElementRow, lines: list, by_hand: bool, without: list, edge: int, hair: list, brush: int) -> dict:
     """Makes an element from its picture, by these outlines where it needs any, and writes how in cut.json."""
     file, old = source(video, cid, row), told(video, row.name)
-    im = pictures.read(file)
+    im = pictures.read(picture(video, cid, row))
     way = (not by_hand and whole(im, row)) or ("hand" if by_hand else old["way"] if lines and lines == old.get("outlines") else "SAM 3")
     if way in ("hand", "SAM 3") and not lines:
         raise Fail(f'{row.name}: nothing says where it is in {file.name}: with {cutting.KEY} SAM 3 finds it by its word; without it, --outline "x,y x,y …"')
-    said = {"file": str(file.relative_to(video)), "of": pictures.digest(file), "chapter": cid, "kind": row.kind, "word": row.word, "way": way, "size": im.size,
-            "box": im.getchannel("A").getbbox() if way == "clear" else [0, 0, *im.size], "outlines": lines if way in ("hand", "SAM 3") else [], "without": without, "edge": edge}
+    if hair and way not in ("hand", "SAM 3"):
+        raise Fail(f"{row.name}: --hair is of a cut by an outline; this one is cut by its ground")
+    said = {"file": str(file.relative_to(video)), "of": given(video, cid, row), "chapter": cid, "kind": row.kind, "word": row.word, "way": way, "size": im.size,
+            "box": im.getchannel("A").getbbox() if way == "clear" else [0, 0, *im.size], "outlines": lines if way in ("hand", "SAM 3") else [], "without": without, "edge": edge, "hair": hair, "brush": brush}
     kept = folder(video, row.name)
     kept.mkdir(parents=True, exist_ok=True)
     (kept / "cut.json").write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
     try:
         if way in ("hand", "SAM 3", "ground"):
-            piece, said["box"] = cutting.cut(im, None if way == "ground" else cutting.mask(im.size, lines, without), edge)
-            piece.save(kept / "cut.png")
+            piece, said["box"] = taken(video, row.name, im, said)
+            piece.save(kept / "element.png")
             (kept / "cut.json").write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
         else:
             make(video, row.name)
@@ -106,97 +121,30 @@ def pixels(im: Image.Image):
     return np.asarray(im.convert("RGB"), np.float32) / 255
 
 
-# ---------- as it is drawn ----------
-
-def drawn_px(said: dict) -> float:
-    """How many px of its drawing an element has for one of its picture."""
-    x0, y0, x1, y1 = said["box"]
-    return min(SIDE / max(x1 - x0, y1 - y0), LARGER)
-
-
-def lines(video: Path, name: str) -> list[dict]:
-    """The lines of an element's drawing.jsonl that can be read (lib/drawing.py says which cannot)."""
-    out, f = [], folder(video, name) / "drawing.jsonl"
-    for raw in f.read_text(encoding="utf-8").splitlines() if f.is_file() else ():
-        with contextlib.suppress(ValueError):
-            if raw.strip() and not raw.lstrip().startswith("#") and isinstance(d := json.loads(raw), dict):
-                out.append(d)
-    return out
-
-
-def moving(video: Path, name: str) -> list[str]:
-    """The joints and the parts of an element's drawing."""
-    return [str(d[k]) for d in lines(video, name) for k in ("joint", "part") if k in d]
-
-
-def drawn_over(video: Path, name: str) -> str:
-    """The element whose sheet a drawing took as its own, or nothing."""
-    said = next((d["canvas"] for d in lines(video, name) if "canvas" in d), "")
-    return said if isinstance(said, str) else ""
-
-
-def size(video: Path, name: str) -> tuple[int, int]:
-    """How large an element's drawing is, in its own px: every place on it is said in them."""
-    if said := told(video, name):
-        x0, y0, x1, y1 = said["box"]
-        return max(1, round((x1 - x0) * drawn_px(said))), max(1, round((y1 - y0) * drawn_px(said)))
-    if over := drawn_over(video, name):
-        return size(video, over)
-    if not (sheet := next((d["canvas"] for d in lines(video, name) if "canvas" in d), None)):
-        raise Fail(f"no element {name} in {video / 'elements'}")
-    return int(sheet[0]), int(sheet[1])
-
-
-def cutout(video: Path, name: str) -> Image.Image:
-    """An element as it was cut out of its picture, as large as its drawing."""
-    f = folder(video, name) / "cut.png"
-    im = pictures.read(f if f.is_file() else make(video, name))
-    return im if im.size == (wanted := size(video, name)) else im.resize(wanted, Image.LANCZOS)
-
-
 def image(video: Path, name: str) -> Path:
-    """An element's drawing as a picture."""
+    """An element's picture, made again if it is not there."""
     out = folder(video, name) / "element.png"
     if not out.is_file():
-        size(video, name)
-        raise Fail(f"{name} is not drawn yet: python3 tools/vectors.py {video} {name}")
+        if told(video, name):
+            make(video, name)
+        else:
+            raise Fail(f"no element {name} in {video / 'elements'}")
     return out
 
 
-def larger(video: Path, name: str, k: float) -> Path:
-    """The same picture, k px to one of its own: a drawing is as sharp at any size, so VectorCraft draws it again for a scene that comes near."""
-    if k <= 1:
-        return image(video, name)
-    from lib import craft
-    wide = min(math.ceil(size(video, name)[0] * k / 320) * 320, 8192)      # one for all the scenes that come about as near
-    out = image(video, name).with_name(f"element-{wide}.png")
-    if not out.is_file():
-        craft.picture(out.with_name("drawing.vectorcraft"), out, wide)
-    return out
-
-
-def digest(video: Path, name: str) -> str:
-    """What an element is drawn from, short, but for how many shapes it has: more of them for a later chapter change no scene before it."""
-    f = folder(video, name) / "drawn.json"
-    return json.loads(f.read_text(encoding="utf-8"))["of"] if f.is_file() else "none"
-
-
-def seen(video: Path, name: str) -> int:
-    """How many px of the frame an element's longer side ever takes, as the rows of all the chapters say; 0 when none does."""
-    return max((row.seen for _, plan in plans(video) if (row := plan.elements.get(name))), default=0)
-
-
-def plans(video: Path) -> list[tuple[str, Plan]]:
-    out = []
-    for d in sorted((video / "chapters").glob("C[0-9][0-9]")):
-        with contextlib.suppress(Fail):
-            out.append((d.name, Plan(newest(d, "chapter"), [])))
-    return out
+@functools.cache
+def size(file: Path) -> tuple[int, int]:
+    with Image.open(file) as im:
+        return im.size
 
 
 def owners(video: Path) -> dict[str, tuple[str, ElementRow]]:
     """Every element that a chapter's plan makes: which chapter, and its row."""
     out = {}
-    for cid, plan in plans(video):
-        out |= {n: (cid, r) for n, r in plan.elements.items() if r.source != "library" and n not in out}
+    for d in sorted((video / "chapters").glob("C[0-9][0-9]")):
+        try:
+            plan = Plan(newest(d, "chapter"), [])
+        except Fail:
+            continue
+        out |= {n: (d.name, r) for n, r in plan.elements.items() if r.source != "library" and n not in out}
     return out

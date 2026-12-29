@@ -5,7 +5,7 @@ description: Choose the look of the whole video, a 2.5D documentary collage, on 
 
 # الستايل العام
 
-الستايل ثابت: كولاج وثائقي 2.5D (`rules/DESIGN.md` §1)، ورسمه غني، كل ما يُرى فيه يُرسم في VectorCraft من صورة واقعية. وما يُختار هنا لهذا الفيديو وحده: تكوينه، وألوانه، وضوؤه، وخاماته، وجوّه، وخطه، وكيف تتحرك كاميرته. ثم يُكتب، وتدخل كلماته في كل صورة وكل مشهد في الفصول كلها.
+الستايل ثابت: كولاج وثائقي 2.5D (`rules/DESIGN.md` §1). وما يُختار هنا لهذا الفيديو وحده: تكوينه، وألوانه، وضوؤه، وخاماته، وخطه، وكيف تتحرك كاميرته. ثم يُكتب، وتدخل كلماته في كل صورة وكل مشهد في الفصول كلها.
 
 ## 1. أربعة أنماط للأسطر نفسها
 
@@ -14,14 +14,11 @@ description: Choose the look of the whole video, a 2.5D documentary collage, on 
 3. وصف كل صورة كما يأخذه المولّد، وما بين `< >` يُكتب لكل منها:
 
 ```text
-2.5D documentary photo collage, horizontal 16:9: separate realistic cut-outs layered in depth, each one whole. Not a film still, nobody acting out a scene.
+2.5D documentary photo collage, horizontal 16:9: separate realistic cut-outs layered in depth, each one whole, with clean edges. Not a film still, nobody acting out a scene.
 <التكوين: ما فيه من عناصر، وما خلفها، وكيف تقف>
 <الهوية: الألوان، والضوء، والخامات>
-Clear steps of light and shade, crisp edges, clean air: no glow, haze, smoke, dust, light rays, blur, soft shadows or film grain.
 Natural skin, cloth and materials, rich detail. No text, letters, numbers or icons.
 ```
-
-السطر الأول ثابت في كل صورة لنمط أو لمشهد، والذي قبل الأخير في كل صورة تُولَّد للفيديو: الرسم يأخذ الدرجات الواضحة، والهواء المضيء يصير فيه حلقات. ولوحة الأنماط ترسم الأربعة كما سيرسمها الفيديو، فيُختار منها لا من الصور.
 
 بلا مولّد صور عند المنفذ: يرسل لرافت الأوصاف الأربعة كاملة، كل منها باسم ملفها، وينتظر الصور منه.
 
@@ -31,8 +28,6 @@ Natural skin, cloth and materials, rich detail. No text, letters, numbers or ico
 
 - **النمط المختار** يحمل الفصول كلها، ما فيه ناس وما ليس فيه؛ ويبقى واضحًا على هاتف.
 - **الهوية** بالإنجليزية، كما هي في وصف النمط المختار بعد أن يُنظر إلى صورته: ما ظهر فيها فعلًا لا ما طُلب. ولا تصف شيئًا من موضوعها، فهي لكل الصور.
-- **الجو**: ما في هواء الفيديو كله، وهل يتوهج فيه ضوء أو تظهر أشعة وأين. لا يدخل في وصف صورة؛ تبنيه مشاهد EffectCraft فوق الرسم.
-- **غنى الرسم** كما في القالب، ولا يتغير إلا بكلمة من رافت.
 - **خط العناوين** من المعروض على اللوحة، بما يناسب زمن الموضوع ووزنه.
 - **لون النص** و**لون التمييز** من ألوان النمط، ويُقرآن عليه.
 - **الكاميرا والحركة**: كيف تمضي الكاميرا في هذا الفيديو وعلى أي إيقاع، وما يتحرك في الهواء، وكيف يُنتقل من مشهد إلى مشهد ومن فصل إلى فصل. وصف لطبع الحركة، لا حركة واحدة تتكرر.

@@ -1,4 +1,4 @@
-"""The Craft programs' own commands: what each takes, and a script of steps run in VectorCraft."""
+"""The Craft programs: what each of their commands takes, and a session with one of them."""
 from __future__ import annotations
 
 import functools
@@ -7,18 +7,61 @@ import re
 import subprocess
 from pathlib import Path
 
-from lib.mcp import parsed
+from lib.mcp import Session, parsed
 from lib.paths import Fail, program
 
-# what commands take without their description naming it each time: AniCraft's yes, and FilmCraft's ways to give a time and its clips
-COMMON = {"confirm", "time", "frame", "seconds", "timecode", "clip", "clips"}
-NAMES = {"vectorcraft": "VectorCraft", "anicraft": "AniCraft", "effectcraft": "EffectCraft", "filmcraft": "FilmCraft"}
+# what FilmCraft's commands take without their description naming it each time: a time, and clips
+COMMON = {"time", "frame", "seconds", "timecode", "clip", "clips"}
+NAMES = {"photocraft": "PhotoCraft", "effectcraft": "EffectCraft", "filmcraft": "FilmCraft"}
+LONGEST = 3 * 3600      # s: the render of a scene on a machine with no graphics card
+
+
+class Refused(Exception):
+    """A step that a program refused."""
+
+    def __init__(self, command: str, params: dict, message: str):
+        super().__init__(message)
+        self.command, self.params, self.message = command, params, message
+
+    def told(self, name: str) -> str:
+        """The step as it was given, why it was refused, and what its command takes."""
+        return (f"{self.command} {json.dumps(self.params, ensure_ascii=False)[:400]}\n    {self.message}\n    takes {catalogue(name).get(self.command, 'nothing: there is no such command')[:900]}")
+
+
+class Craft:
+    """One session of a program with no window. It reads and writes files inside one folder alone."""
+
+    def __init__(self, name: str, folder: Path):
+        self.session = Session([program(name), "mcp", "--headless", "--automation-read-root", str(folder), "--automation-write-root", str(folder)], LONGEST)
+        self.steps: list[tuple[str, dict]] = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.session.close()
+
+    def tool(self, tool_: str, **arguments):
+        got = self.session.call(tool_, arguments)
+        if got["isError"]:
+            raise Refused(tool_, arguments, got["text"])
+        return got["value"] if got["value"] is not None else got["text"]
+
+    def run(self, command: str, **params):
+        try:
+            got = self.tool("command_run", id=command, params=params)
+        except Refused as e:
+            raise Refused(command, params, e.message) from None
+        if isinstance(got, dict) and (wrong := [*(got.get("errors") or []), *(got.get("warnings") or [])]):
+            raise Refused(command, params, "; ".join(map(str, wrong)))
+        self.steps.append((command, params))
+        return got
 
 
 @functools.cache
 def catalogue(name: str) -> dict[str, str]:
     """Every command of a program with its parameters, as its own `commands` prints them."""
-    said = subprocess.run([program(name), "commands", *(["--json"] if name in ("filmcraft", "effectcraft") else [])], capture_output=True, text=True, encoding="utf-8")
+    said = subprocess.run([program(name), "commands", "--json"], capture_output=True, text=True, encoding="utf-8")
     listed = parsed(said.stdout)
     rows = listed if isinstance(listed, list) else next((v for v in (listed or {}).values() if isinstance(v, list)), [])
     if not rows:
@@ -27,105 +70,19 @@ def catalogue(name: str) -> dict[str, str]:
     return {c["id"]: text(c.get("params") or "") for c in rows}
 
 
-def _split(text: str, at: str) -> list[str]:
-    """The text split at a character that stands outside brackets and quotes."""
-    out, depth, quote, last = [], 0, "", 0
-    for i, c in enumerate(text):
-        if quote:
-            quote = "" if c == quote else quote
-        elif c in "\"`":
-            quote = c
-        elif c in "{[(":
-            depth += 1
-        elif c in "}])":
-            depth -= 1
-        elif c == at and not depth:
-            out.append(text[last:i])
-            last = i + 1
-    return [*out, text[last:]]
-
-
-def takes(listed: dict[str, str], command: str, deep: int = 0) -> set[str] | None:
-    """The parameters of a VectorCraft command, read from its description as VectorCraft itself reads the ones it checks
-    (crates/engine/src/cmd/params.rs): {name?|title?: ..., width?: pt, ...as another.command}. None: any."""
-    text, keys = listed[command].strip(), set()
-    if not text.startswith("{") or deep > 4:
-        return None
-    while text.startswith("{"):
-        whole = _split(text.replace("}", "}\0"), "\0")[0].replace("\0", "")      # its first object, to the brace that closes it
-        text = re.sub(r"^\s*(or |\| ?)(?=\{)", "", text[len(whole):])
-        for entry in filter(None, map(str.strip, _split(whole[1:-1], ","))):
-            if entry.startswith("…"):      # the parameters of the commands it names
-                named = [w for w in (x.strip(".,;:()`'") for x in re.findall(r"\b(?:as|of) (\S+)", entry)) if w in listed]
-                more = [takes(listed, w, deep + 1) for w in named]
-                if not more or None in more:
-                    return None
-                keys.update(*more)
-                continue
-            noted = False      # a?|b?: note names two, and in a?: x|y the y is a value
-            for one in _split(entry, "|"):
-                m = re.match(r"\s*([A-Za-z_]\w*)\s*(\??)\s*(.?)", one)
-                if m and (not noted or m.group(2) or m.group(3) == ":"):
-                    keys.add(m.group(1))
-                noted = noted or bool(re.search("[:=(]", one))
-    return keys
-
-
 def mentioned(listed: dict[str, str], command: str, deep: int = 0) -> set[str]:
-    """Every word in the description of an AniCraft or a FilmCraft command, and of the commands it refers to. Their descriptions
+    """Every word in the description of a FilmCraft command, and of the commands it refers to. The descriptions
     follow no one form, so what is in none of these words is no parameter, and nothing more can be said."""
     text = listed.get(command, "")
     more = [mentioned(listed, c.rstrip("."), deep + 1) for c in re.findall(r"\b[a-z]\w*(?:\.\w+)+", text) if deep < 3 and c.rstrip(".") in listed]
     return {*COMMON, *re.findall(r"[A-Za-z_]\w*", text)}.union(*more)
 
 
-def unfit(name: str, command: str, params: dict) -> str:
-    """Why a program would not carry out a step as it is written, or nothing. VectorCraft, AniCraft and FilmCraft ignore a parameter they
-    do not know and say nothing; EffectCraft refuses it by itself."""
-    listed = catalogue(name)
+def unfit(command: str, params: dict) -> str:
+    """Why FilmCraft would not carry out a step as it is written, or nothing: it ignores a parameter that it does not know and says nothing,
+    where the other two refuse it by themselves."""
+    listed = catalogue("filmcraft")
     if command not in listed:
-        return f"{NAMES[name]} has no such command"
-    if name == "effectcraft":
-        return ""
-    known = takes(listed, command) if name == "vectorcraft" else mentioned(listed, command)
-    if known is None or not set(params) - known:
-        return ""
-    return f"it takes no {', '.join(sorted(set(params) - known))}, only " + (", ".join(sorted(known)) or "nothing" if name == "vectorcraft" else listed[command])
-
-
-def made(command: str) -> str:
-    """Where a step's answer holds the id of what it made: most answer {"id"}, some a list, {"ids"}."""
-    answers_list = command == "edit.duplicate" or re.search(r"→ \{ids\b", catalogue("vectorcraft").get(command, ""))
-    return "ids.0" if answers_list else "id"
-
-
-class Refused(Exception):
-    """A step that a program refused."""
-
-    def __init__(self, number: int, message: str):
-        super().__init__(message)
-        self.number, self.message = number, message
-
-
-def draw(steps: list[dict], exports: list[Path], wide: int, begun: Path | None = None) -> None:
-    """Runs steps in VectorCraft, on a drawing that it opens or from nothing, and saves what they make: its document, its SVG, and its picture, on
-    nothing, this many px wide."""
-    given = exports[0].with_name(exports[0].stem + "-steps.jsonl")
-    given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
-    ran = vectorcraft(*(["--in", begun] if begun else []), *(["--commands", given] if steps else []), *(x for f in exports for x in ("--export", f)), "--width", wide, "--background", "transparent")
-    given.unlink()
-    if ran.returncode:
-        message = ran.stderr.strip()
-        at = re.search(r"step (\d+)", message)
-        raise Refused(int(at.group(1)) if at else -1, message)
-
-
-def picture(document: Path, out: Path, wide: int) -> None:
-    """A drawing's picture at another size."""
-    ran = vectorcraft("--in", document, "--export", out, "--width", wide, "--background", "transparent")
-    if ran.returncode:
-        raise Fail(f"VectorCraft drew no {out.name}: {ran.stderr.strip()}")
-
-
-def vectorcraft(*given) -> subprocess.CompletedProcess:
-    return subprocess.run([program("vectorcraft"), "run", *map(str, given)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return "FilmCraft has no such command"
+    strange = sorted(set(params) - mentioned(listed, command))
+    return f"it takes no {', '.join(strange)}, only {listed[command]}" if strange else ""

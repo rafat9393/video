@@ -43,7 +43,7 @@ def pins() -> dict[str, str]:
 
 
 def program(name: str) -> str:
-    """A Craft program (vectorcraft, anicraft, effectcraft or filmcraft) where tools/install_tools.sh put it, or in PATH."""
+    """A Craft program (photocraft, effectcraft or filmcraft) where tools/install_tools.sh put it, or in PATH."""
     exe = f"{name}-cli"
     installed = root() / "tools" / "bin" / exe
     found = str(installed) if installed.exists() else shutil.which(exe)

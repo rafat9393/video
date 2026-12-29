@@ -6,7 +6,7 @@ from pathlib import Path
 from lib import motion
 from lib.effectcraft import EffectCraft, Refused, worth
 from lib.frame import FPS, H, W, ZOOM
-from lib.scene import Item, Plan, lay
+from lib.scene import Item, Laid, Plan, lay
 
 # how far the straight line between two keys may pass from what lies between them
 NEAR = {"position": 0.04, "scale": 0.01, "rotation": 0.004, "rotationX": 0.004, "rotationY": 0.004, "opacity": 0.1, "end": 0.02}
@@ -25,12 +25,17 @@ class Builder:
         self.refused: list[tuple[int, Refused | ValueError]] = []
         self.named: dict[str, int] = {}      # the lights, and what the script's own commands made
         self.trims: dict[str, str] = {}
+        self.laid: dict[str, Laid] = {}
 
     def build(self) -> None:
         p, fx = self.p, self.fx
+        for item in p.items.values():
+            if item.kind == "picture":
+                self.guard(item.n, self.lay, item)
         self.comp = fx.run("comp.new", name=p.scene.id, width=W, height=H, frameRate=FPS, duration=self.frames / FPS, background="#000000")["comp"]
         for item in p.items.values():
-            self.guard(item.n, self.put, item)
+            if item.kind != "picture" or item.name in self.laid:
+                self.guard(item.n, self.put, item)
         for name, d in p.lights.items():
             self.guard(d["n"], self.light, name, d)
         self.guard(0, self.film)
@@ -47,6 +52,63 @@ class Builder:
             step(*args)
         except (Refused, ValueError) as e:
             self.refused.append((line, e))
+
+    # ---------- what moves inside an element ----------
+
+    def lay(self, item: Item) -> None:
+        """An element's pictures; and what has parts or pins in a composition of its own, which the scene then takes as one picture. EffectCraft
+        works in the composition that was made last, so these come before the scene's."""
+        laid = lay(self.p, item, self.out)
+        for i, shown in enumerate(laid.shown):
+            if isinstance(shown, tuple):
+                laid.shown[i] = self.rig(f"{item.name}-{i}", laid, *shown)
+        self.laid[item.name] = laid
+
+    def rig(self, name: str, laid: Laid, pieces: list, lies: tuple) -> int:
+        """The composition of an element's parts. Each stands on a joint, an empty layer at its pivot that turns, and that carries what is on it."""
+        fx, (wide, high), (x, y, k) = self.fx, laid.size, lies
+        comp = fx.run("comp.new", name=name, width=wide, height=high, frameRate=FPS, duration=self.frames / FPS)["comp"]
+        root, joints = self.joint(name), {}
+        left, side = (x - laid.box[0]) * laid.scale, -1 if laid.flip else 1
+        self.set(root, transform__position=[wide - left if laid.flip else left, (y - laid.box[1]) * laid.scale], transform__scale=[100 * side * k * laid.scale, 100 * k * laid.scale])
+
+        def jointed(p) -> int:
+            if p.name not in joints:
+                joints[p.name] = layer = self.joint(p.name, jointed(p.on) if p.on else root)
+                (px, py), (ox, oy), t = p.pivot, p.on.pivot if p.on else (0, 0), p.track
+                self.keys(layer, "transform/position", lambda f: (px - ox + t.at("x", f), py - oy + t.at("y", f)))
+                self.keys(layer, "transform/rotation", lambda f: (t.at("rotation", f),))
+                self.keys(layer, "transform/scale", lambda f: (100 * t.at("scale", f),) * 2)
+            return joints[p.name]
+        for piece in pieces:
+            p, got = piece.part, fx.run("file.import", paths=[str(piece.file)])
+            layer = fx.run("layer.addItem", item=got["items"][0], time=0)["layer"]
+            self.stands(layer, 0, self.frames, jointed(p), False)
+            self.set(layer, transform__anchor=[0, 0], transform__position=[p.corner[0] - p.pivot[0], p.corner[1] - p.pivot[1]], transform__scale=[100 / piece.scale] * 2)
+            self.pins(layer, piece)
+        return comp
+
+    def joint(self, name: str, parent: int | None = None) -> int:
+        layer = self.fx.run("layer.newNull", name=name)["layer"]
+        self.stands(layer, 0, self.frames, parent, False)
+        self.set(layer, transform__anchor=[0, 0])
+        return layer
+
+    def pins(self, layer: int, piece) -> None:
+        """The pins of a part's picture, all of them at rest before the first moves. One that turns or grows is Advanced to EffectCraft."""
+        p, k, at = piece.part, piece.scale, {}
+        for name, (x, y, t) in p.pins.items():
+            kind = "advanced" if t.moves["rotation"] or t.moves["scale"] else "position"
+            got = self.fx.run("puppet.addPin", layer=layer, kind=kind, position=[(x - p.corner[0]) * k, (y - p.corner[1]) * k], time=0, expansion=piece.reach)
+            if not got.get("pin"):
+                raise ValueError(f"EffectCraft put no pin at {name}")
+            at[name] = f"effects/@{got['effect']}/@{got['mesh']}/deform/@{got['pin']}"
+        for name, (x, y, t) in p.pins.items():
+            self.keys(layer, f"{at[name]}/position", lambda f: ((x - p.corner[0] + t.at("x", f)) * k, (y - p.corner[1] + t.at("y", f)) * k))
+            if t.moves["rotation"]:
+                self.keys(layer, f"{at[name]}/rotation", lambda f: (t.at("rotation", f),))
+            if t.moves["scale"]:
+                self.keys(layer, f"{at[name]}/scale", lambda f: (100 * t.at("scale", f),))
 
     # ---------- layers ----------
 
@@ -79,33 +141,17 @@ class Builder:
         self.sizes[layer] = size
 
     def put_picture(self, item: Item, rig: int) -> None:
-        laid = lay(self.p, item, self.out)
-        wide, high = ((laid.box[2] - laid.box[0]) * laid.scale, (laid.box[3] - laid.box[1]) * laid.scale)
-        (ax, ay), k = item.middle, item.own / laid.scale
+        laid = self.laid[item.name]
+        (wide, high), (ax, ay), k = laid.size, item.middle, item.own / laid.scale
         middle = ((ax - laid.box[0]) * laid.scale, (ay - laid.box[1]) * laid.scale)
-        if item.said.get("flip"):
+        if laid.flip:
             middle = (wide - middle[0], middle[1])
-
-        def show(file: Path, start: int, end: int, sequence: bool = False) -> None:
-            if end > start:
-                got = self.fx.run("file.import", paths=[str(file)], **({"sequence": True, "frameRate": FPS} if sequence else {}))
-                layer = self.fx.run("layer.addItem", item=got["items"][0], time=start / FPS)["layer"]
-                self.flat(item, rig, layer, (wide, high), middle, k, start, end)
-        for i, s in enumerate(item.shows):
+        for i, (s, shown) in enumerate(zip(item.shows, laid.shown)):
             start, end = max(s.start, item.start), min(item.shows[i + 1].start if i + 1 < len(item.shows) else item.end, item.end)
-            if not s.act:
-                show(laid.files[s.element, ""], start, end)
-                continue
-            said, folder = laid.acts[s.element, s.act], laid.files[s.element, s.act]
-            stop, f = min(s.end or end, end), start
-            while f < stop:
-                show(folder / "frame_00001.png", f, min(f + said["frames"], stop), True)
-                f += said["frames"]
-                if not said["loop"]:
-                    break
-            show(folder / f"frame_{said['frames']:05d}.png", f, stop)      # it stays as the act left it
-            if stop < end:
-                show(laid.files[s.element, ""], stop, end)
+            if end > start:
+                rigged = isinstance(shown, int)      # its composition goes by the time of the scene
+                source = shown if rigged else self.fx.run("file.import", paths=[str(shown)])["items"][0]
+                self.flat(item, rig, self.fx.run("layer.addItem", item=source, time=0 if rigged else start / FPS)["layer"], (wide, high), middle, k, start, end)
 
     def put_text(self, item: Item, rig: int) -> None:
         scale = max(self.p.largest(item), 0.5)
@@ -129,7 +175,7 @@ class Builder:
         points = [[(v - (ay if i % 2 else ax)) * k * scale for i, v in enumerate(pt)] for pt in item.said["points"]]
         off = lambda pt, i: [pt[i] - pt[0], pt[i + 1] - pt[1]] if len(pt) == 6 else [0, 0]
         got = self.fx.run("shape.newPath", vertices=[pt[:2] for pt in points], inTangents=[off(pt, 2) for pt in points], outTangents=[off(pt, 4) for pt in points], closed=bool(item.said.get("closed")),
-                          space="layer", fill=False, stroke=item.said.get("color", "#FFFFFF"), strokeWidth=item.said.get("width", 6) * scale, name=item.name)
+                          space="layer", fill=item.said.get("fill", False), stroke=item.said.get("color", "#FFFFFF"), strokeWidth=item.said.get("width", 6) * scale, name=item.name)
         self.flat(item, rig, got["layer"], (W, H), (0, 0), 1 / scale, item.start, item.end)
         self.trims[item.name] = self.fx.run("layer.addShapeItem", layer=got["layer"], kind="trim")["path"]
 
@@ -222,7 +268,7 @@ class Builder:
             return
         steps = [("prop.addKey", {"layer": layer, "path": path, "time": f / FPS, "timeBase": "comp", "value": plain(v)}) for f, v in said]
         # a place goes round its keys in a curve unless it is told not to
-        self.fx.batch([*steps, ("keys.interpolation", {"interpolation": "linear", **({"spatial": "linear"} if path == "transform/position" else {}), "timeBase": "comp",
+        self.fx.batch([*steps, ("keys.interpolation", {"interpolation": "linear", **({"spatial": "linear"} if path.endswith("/position") else {}), "timeBase": "comp",
                                                        "keys": [{"layer": layer, "prop": path, "index": i} for i in range(len(said))]})])
 
     def command(self, d: dict) -> None:

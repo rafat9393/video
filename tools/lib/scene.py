@@ -10,30 +10,30 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from lib import acts, cards, library, motion, pictures
+from lib import cards, library, motion, pictures
 from lib.chapters import Scene
 from lib.frame import FPS, H, W, ZOOM
 from lib.paths import Fail
+from lib.rig import BODY, STILL, Part, Rig, reach
 from lib.script import colour, field, plan_of, style_of
 
 PLACED = {"x", "y", "depth", "rotation", "alpha", "tilt", "turn", "at", "until", "in", "blend", "as"}
-KEYS = {"add": PLACED | {"size", "flip", "anchor"}, "solid": PLACED | {"size", "color"}, "line": PLACED - {"x", "y"} | {"points", "color", "width", "closed"},
+KEYS = {"add": PLACED | {"size", "flip", "anchor", "under"}, "solid": PLACED | {"size", "color"}, "line": PLACED - {"x", "y"} | {"points", "color", "width", "closed", "fill"},
         "text": PLACED - {"as"} | {"size", "ink", "accent"}, "light": {"as", "kind", "x", "y", "depth", "color", "intensity", "aim", "values"},
-        "camera": set(), "effect": {"on", "values", "as"}, "style": {"on", "values", "as"}, "act": {"of", "at", "until"}, "swap": {"to", "at"},
-        "remove": {"at"}, "sound": {"at"}, "cmd": {"params", "as"}, "move": {"at", "for", "to", "by", "from", "ease"}}
+        "camera": set(), "effect": {"on", "values", "as"}, "style": {"on", "values", "as"}, "part": {"of", "outline", "word", "without", "pivot", "behind"}, "pin": {"of", "x", "y"}, "swap": {"to", "at", "under"},
+        "remove": {"at"}, "sound": {"at"}, "cmd": {"params", "as"}, "move": {"at", "for", "to", "by", "from", "ease", "until"}}
 CAMERA = {"x": W / 2, "y": H / 2, "zoom": 1, "roll": 0, "tilt": 0, "turn": 0, "focus": 0, "aperture": 0}
-SOFT = 2.5      # a drawing shown larger than this many times the pixels of the picture that it was drawn from has too little in it
-NEARER = 1.4      # and one shown so many times larger than its row says, too few shapes; an act, too few pixels
+SOFT = 2.0      # a picture shown larger than this many times its own pixels is soft
 LARGEST = 4096      # px: the longer side of a picture that a scene takes
 
 
 @dataclass
 class Show:
-    """What an element shows from a frame on: its picture, or one of its acts, or another element in its place."""
+    """What an element shows from a frame on: its picture, or another element in its place; and what moves inside it."""
     start: int
     element: str
-    act: str = ""
-    end: int | None = None
+    under: str = ""
+    rig: Rig | None = None
 
 
 class Item:
@@ -88,6 +88,7 @@ class Plan:
         self.scene, self.errors = scene, []
         self.chapter = plan_of(scene.video, scene.cid)
         self.items: dict[str, Item] = {}
+        self.parts: dict[str, tuple[Rig, Part]] = {}
         self.lights: dict[str, dict] = {}
         self.effects: list[dict] = []
         self.commands: list[tuple[int, dict]] = []
@@ -144,19 +145,18 @@ class Plan:
             raise ValueError(f"nothing named {name} stands before it")
         return self.items[name]
 
-    def element(self, name: str) -> tuple[int, int]:
-        """The size of an element that is drawn."""
+    def element(self, name: str) -> Path:
         if name not in self.chapter.elements:
             raise ValueError(f"«العناصر» has no {name}")
-        library.image(self.scene.video, name)
-        return library.size(self.scene.video, name)
+        return library.image(self.scene.video, name)
 
     def _add(self, n: int, d: dict) -> None:
-        (wide, high), name = self.element(d["add"]), str(d.get("as") or d["add"])
+        file, name = self.element(d["add"]), str(d.get("as") or d["add"])
+        wide, high = library.size(file)
         behind = self.chapter.elements[d["add"]].kind == "background" or library.told(self.scene.video, d["add"]).get("kind") == "background"
         d = self.at_home(d, wide, high, behind)
         item = self.stand(n, name, "picture", d)
-        item.wide, item.k, item.shows = (wide, high), d["size"] / max(wide, high), [Show(item.start, d["add"])]
+        item.wide, item.k, item.shows = (wide, high), d["size"] / max(wide, high), [Show(item.start, d["add"], d.get("under", ""))]
         if "anchor" in d:
             item.anchor = tuple(float(v) for v in d["anchor"])
 
@@ -164,8 +164,6 @@ class Plan:
         """Where it stands when its line does not say: a background fills the frame, and a thing is where it was in the picture of this scene."""
         if {"x", "y", "size"} <= set(d):
             return d
-        if d.get("in") and (on := self.found(d["in"])).shows and library.drawn_over(self.scene.video, d["add"]) == on.shows[0].element:
-            return {"x": on.wide[0] / 2, "y": on.wide[1] / 2, "size": max(on.wide), **d}      # it lies on it as it was drawn
         if behind:
             home = {"x": W / 2, "y": H / 2, "size": max(W / wide, H / high) * max(wide, high)}
         else:
@@ -241,24 +239,35 @@ class Plan:
     def _style(self, n: int, d: dict) -> None:
         self._effect(n, d, "style")
 
-    def _act(self, n: int, d: dict) -> None:
-        item, start = self.found(d["of"]), self.scene.frame(d.get("at", 0))
-        if item.kind != "picture":
-            raise ValueError(f"{d['of']} is no element")
-        self.change(item, Show(start, item.shows[-1].element, d["act"], self.scene.frame(d["until"]) if "until" in d else None))
-        acts.made(self.scene.video, item.shows[-1].element, d["act"])
+    def rigged(self, name: str) -> tuple[Rig, Part]:
+        """The rig of an element as it stands by now, and the part of it that a name stands for."""
+        if name in self.parts:
+            return self.parts[name]
+        if not (item := self.found(name)).shows:
+            raise ValueError(f"{name} is no element")
+        show = item.shows[-1]
+        show.rig = show.rig or Rig(self.scene.video, show.element, show.under)
+        return show.rig, show.rig.parts[BODY]
+
+    def _part(self, n: int, d: dict) -> None:
+        if d["part"] in self.names:
+            raise ValueError(f"{d['part']} is there already: every part and pin of a scene has a name of its own")
+        rig, on = self.rigged(d["of"])
+        part = rig.add(d, on)
+        self.parts[part.name], self.names[part.name] = (rig, part), part.track
+
+    def _pin(self, n: int, d: dict) -> None:
+        if d["pin"] in self.names:
+            raise ValueError(f"{d['pin']} is there already: every part and pin of a scene has a name of its own")
+        track = self.names[d["pin"]] = motion.Track(STILL)
+        self.rigged(d["of"])[1].pins[d["pin"]] = (float(d["x"]), float(d["y"]), track)
 
     def _swap(self, n: int, d: dict) -> None:
         item = self.found(d["swap"])
         self.element(d["to"])
-        self.change(item, Show(self.scene.frame(d["at"]), d["to"]))
-
-    def change(self, item: Item, show: Show) -> None:
-        if show.start < item.shows[-1].start:
-            raise ValueError(f"{item.name} changes at {show.start / FPS:.2f} s, before its change that is written above it: they go in the order of their time")
-        if show.start == item.shows[-1].start:
-            item.shows.pop()
-        item.shows.append(show)
+        if (start := self.scene.frame(d["at"])) <= item.shows[-1].start:
+            raise ValueError(f"{item.name} changes at {start / FPS:.2f} s, not after its change that is written above it: they go in the order of their time")
+        item.shows.append(Show(start, d["to"], d.get("under", "")))
 
     def _remove(self, n: int, d: dict) -> None:
         self.found(d["remove"]).end = max(self.scene.frame(d["at"]), 1)
@@ -272,7 +281,7 @@ class Plan:
     def _move(self, n: int, d: dict) -> None:
         if not (track := self.names.get(d["move"])):
             raise ValueError(f"nothing named {d['move']}; there are {', '.join(self.names)}")
-        said = motion.moved(d, self.scene.second, FPS)
+        said = motion.moved(d, self.scene.second, FPS, self.scene.frames)
         if any(e["name"] == d["move"] for e in self.effects) and (new := [k for part in said[2:5] for k in part if k not in track.rest]):
             raise ValueError(f'{", ".join(dict.fromkeys(new))}: what a move changes in an effect or a style stands in its "values" first')
         track.move(*said)
@@ -285,20 +294,9 @@ class Plan:
         return max(item.own * item.seen(f, self.camera) for f in frames)
 
     def soft(self) -> list[str]:
-        """What is shown larger than it was drawn for."""
-        out, video = [], self.scene.video
-        for i in (i for i in self.items.values() if i.kind == "picture"):
-            k = self.largest(i)
-            for name in dict.fromkeys(s.element for s in i.shows):
-                said, px = library.told(video, name), round(k * max(i.wide))
-                if said and (times := k * library.drawn_px(said)) > SOFT:
-                    out.append(f"{i.name} is shown {times:.1f} times the size of the picture that it is drawn from: it bears {SOFT:g}; a larger picture of it, or a smaller place")
-                elif said and said["kind"] != "background" and px > NEARER * (was := library.seen(video, name) or px):
-                    out.append(f"{name} is seen {px} px large, and its row says {was}: the number in its row, then vectors.py {video} {name}, and what the drawing changed")
-            for s in i.shows:
-                if s.act and k > NEARER * (was := acts.made(video, s.element, s.act)["scale"]):
-                    out.append(f'{s.element}/{s.act} is seen {k / was:.1f} times the size it was drawn at: "large": {min(k, 2):.1f} in its first line, then act.py {video} {s.element}')
-        return out
+        """The pictures that are shown larger than their own pixels bear."""
+        big = [(i, self.largest(i)) for i in self.items.values() if i.kind == "picture"]
+        return [f"{i.name} is shown {k:.1f} times the size of its picture, {i.wide[0]}×{i.wide[1]} px: it bears {SOFT:g}; a larger picture of it, or a smaller size" for i, k in big if k > SOFT]
 
     def moments(self, most: int = 9) -> list[int]:
         """The frames that tell the scene: its first, its last, and those on which something has come to rest or has changed."""
@@ -333,59 +331,67 @@ class Plan:
         h.update(sc.script.read_bytes())
         h.update(json.dumps([sc.frames, self.face, self.ink, self.accent, {x: sc.times[x] for x in sc.lines},
                              [(t.id, t.text, t.size) for t in self.chapter.texts.values() if t.scene == sc.id]]).encode())
-        for name in dict.fromkeys((s.element, s.act) for i in self.items.values() for s in i.shows):
-            h.update((library.digest(sc.video, name[0]) + (pictures.digest(library.folder(sc.video, name[0]) / f"{name[1]}.jsonl") if name[1] else "")).encode())
+        for name in dict.fromkeys(x for i in self.items.values() for s in i.shows for x in (s.element, s.under) if x):
+            h.update(pictures.digest(library.image(sc.video, name)).encode())
         return h.hexdigest()[:16]
 
 
 # ---------- the pictures of an element, all on one canvas ----------
 
 @dataclass
+class Piece:
+    """A part of a rigged element as EffectCraft takes it."""
+    part: Part
+    file: Path
+    scale: float      # px of its file for one of the element's
+    reach: int = 0      # how far the mesh that its pins bend goes past its edge
+
+
+@dataclass
 class Laid:
     """What an element shows, each on the same canvas, so that one takes the place of another without a jump."""
     box: tuple      # the canvas in the element's own px: left, top, right, bottom
-    scale: float      # px of its files for one of its first element's
-    files: dict = made(default_factory=dict)      # (element, act) -> its picture, or the folder of its frames
-    acts: dict = made(default_factory=dict)
+    scale: float      # px of the canvas for one of the element's
+    flip: bool
+    shown: list = made(default_factory=list)      # for each of its shows a picture of the whole canvas; or its pieces, and where the element lies: x, y, px of the first for one of its own
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return max(1, round((self.box[2] - self.box[0]) * self.scale)), max(1, round((self.box[3] - self.box[1]) * self.scale))
 
 
 def lay(plan: Plan, item: Item, out: Path) -> Laid:
     """Writes an element's pictures at the size they are shown at, so that EffectCraft takes them pixel for pixel."""
-    video, first, flip = plan.scene.video, item.shows[0].element, bool(item.said.get("flip"))
-    where, boxes, sharp, laid_acts = {}, [], [], {}
-    for element, act in dict.fromkeys(x for s in item.shows for x in ((s.element, s.act), *([(s.element, "")] if s.end is not None else []))):
-        x, y, k = over(video, first, element, item)
-        size, at = library.size(video, element), (0, 0)
-        if act:
-            laid_acts[element, act] = said = acts.made(video, element, act)
-            size, at = [v / said["scale"] for v in said["size"]], said["corner"]
-            sharp.append(said["scale"] / k)
-        left, top = x + at[0] * k, y + at[1] * k
-        where[element, act] = (left, top, size[0] * k, size[1] * k, k)
-        boxes.append((left, top, left + size[0] * k, top + size[1] * k))
+    video, lies, boxes = plan.scene.video, [], []
+    for s in item.shows:
+        x, y, k = over(video, item.shows[0].element, s.element, item)
+        box = (0, 0, *library.size(library.image(video, s.element)))
+        if s.rig:
+            s.rig.cut()
+            box = s.rig.bounds(plan.scene.frames)
+        lies.append((x, y, k))
+        boxes.append((x + box[0] * k, y + box[1] * k, x + box[2] * k, y + box[3] * k))
     box = tuple(f(b[i] for b in boxes) for i, f in enumerate((min, min, max, max)))
-    laid = Laid(box, min(plan.largest(item), LARGEST / max(box[2] - box[0], box[3] - box[1]), *sharp), acts=laid_acts)      # an act is as sharp as it was drawn
-    canvas = max(1, round((box[2] - box[0]) * laid.scale)), max(1, round((box[3] - box[1]) * laid.scale))
-
-    def put(im: Image.Image, left: float, top: float, wide: float, high: float) -> Image.Image:
-        size = max(1, round(wide * laid.scale)), max(1, round(high * laid.scale))
-        im = im if size == im.size else im.resize(size, Image.LANCZOS)
-        if size != canvas:
-            whole = Image.new("RGBA", canvas)
-            whole.paste(im, (round((left - box[0]) * laid.scale), round((top - box[1]) * laid.scale)))
+    laid = Laid(box, min(plan.largest(item), LARGEST / max(box[2] - box[0], box[3] - box[1])), bool(item.said.get("flip")))
+    sized = lambda im, k: im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+    for i, (s, (x, y, k)) in enumerate(zip(item.shows, lies)):
+        name, k = f"{item.name}-{i}-{s.element}", k * laid.scale
+        if s.rig:
+            pieces = []
+            for p in s.rig.order:
+                im = sized(p.image, k)
+                im.save(file := out / f"{name}-{p.name}.png", compress_level=1)
+                pieces.append(Piece(p, file, k, reach(im, {n: ((px - p.corner[0]) * k, (py - p.corner[1]) * k) for n, (px, py, _) in p.pins.items()}) if p.pins else 0))
+            laid.shown.append((pieces, (x, y, k / laid.scale)))
+            continue
+        im = pictures.read(library.image(video, s.element))
+        im = im if round(im.width * k) == im.width else sized(im, k)
+        if im.size != laid.size:
+            whole = Image.new("RGBA", laid.size)
+            whole.paste(im, (round((x - box[0]) * laid.scale), round((y - box[1]) * laid.scale)))
             im = whole
-        return ImageOps.mirror(im) if flip else im
-    for (element, act), (*at, k) in where.items():
-        name = f"{item.name}-{element}{'-' + act if act else ''}"
-        if act:
-            target = out / name
-            target.mkdir(parents=True)
-            for f in sorted((library.folder(video, element) / act).glob("frame_*.png")):
-                put(pictures.read(f), *at).save(target / f.name, compress_level=1)
-        else:
-            target = out / f"{name}.png"
-            put(pictures.read(library.larger(video, element, k * laid.scale)), *at).save(target, compress_level=1)
-        laid.files[element, act] = target
+        (ImageOps.mirror(im) if laid.flip else im).save(file := out / f"{name}.png", compress_level=1)
+        laid.shown.append(file)
     return laid
 
 
@@ -396,8 +402,7 @@ def over(video: Path, first: str, other: str, item: Item) -> tuple[float, float,
         return 0, 0, 1.0
     a, b = library.told(video, first), library.told(video, other)
     if a and b and a["size"] == b["size"]:
-        px = library.drawn_px(a)
-        return (b["box"][0] - a["box"][0]) * px, (b["box"][1] - a["box"][1]) * px, px / library.drawn_px(b)
-    (w, h), (w2, h2) = item.wide, library.size(video, other)
+        return b["box"][0] - a["box"][0], b["box"][1] - a["box"][1], 1.0
+    (w, h), (w2, h2) = item.wide, library.size(library.image(video, other))
     k = h / h2
     return item.anchor[0] * (w - w2 * k), item.anchor[1] * (h - h2 * k), k

@@ -10,6 +10,12 @@ stage 04. Times are seconds from the scene's start, or a line of the voice: "L01
 1920×1080 frame, as they are seen before the camera moves; "depth" is how far behind the frame a thing stands (below 0, in front of it): what is far
 moves less than what is near when the camera moves. What is added later stands before what was added earlier when both are as far.
 
+look draws build/look.png in the scene's folder, its picture and its moments; build/motion.png, a frame every part of a second; and build/parts.png,
+the parts of its elements apart. It FAILs a line that cannot be, a text of the scene without its line, letters outside the safe area, or that 4.5:1 or
+something in front hides, a picture shown at over twice its own size, and a moment on which the frame is not full.
+
+§1 What stands in it
+
   {"add": "<background>", "depth": 1500}
   {"add": "<name>", "x": 620, "y": 640, "size": 900, "depth": 200}
   {"solid": "haze", "color": "#1A2230", "depth": 600, "alpha": 0.4, "blend": "Screen"}
@@ -19,19 +25,15 @@ moves less than what is near when the camera moves. What is added later stands b
   {"camera": {"zoom": 1.05, "aperture": 30, "focus": 200}}
   {"style": "innerShadow", "on": "<name>", "as": "rim", "values": {"blendMode": "Linear Dodge (Add)", "color": "#rrggbb", "opacity": 90, "useGlobalLight": false, "angle": 200, "distance": 10, "size": 16}}
   {"effect": "Fractal Noise", "on": "haze", "values": {"contrast": 140, "transform/scale": 300}}
-  {"act": "nod", "of": "<name>", "at": "L01-02"}
-  {"move": "camera", "at": 0, "for": 7, "to": {"zoom": 1.2, "x": 1010}, "ease": "inOut"}
-  {"move": "haze", "at": 0, "for": 7, "by": {"x": 120}, "ease": "linear"}
-  {"swap": "<name>", "to": "<name-2>", "at": 4.2}
   {"remove": "<name>", "at": "L01-04"}
-  {"sound": "<what is heard>", "at": 2.1}
   {"cmd": "layer.setSwitch", "params": {"layers": ["@<name>"], "switch": "motionBlur", "value": true}}
 
 add     an element of «العناصر». "size": px of its longer side. With no place said, a background fills the frame, and a thing cut out of this scene's picture
-        stands where it was in it, as a drawing made over another element does "in" that one. "anchor": the point of it that x, y are of, and that
-        it turns and grows about, [0.5, 1] its middle at the foot. "flip": true, it faces the other way.
+        stands where it was in it. "anchor": the point of it that x, y are of, and that it turns and grows about, [0.5, 1] its middle at the foot.
+        "flip": true, it faces the other way.
 solid   a sheet of one colour over the whole frame and past it, for light, haze and dust; "size": [w, h] another.
-line    a line that can draw itself: a point is [x, y], or [x, y, in x, in y, out x, out y] with the handles of its curve. "closed": true
+line    a line that can draw itself: a point is [x, y], or [x, y, in x, in y, out x, out y] with the handles of its curve. "closed": true, and
+        then "fill": "#rrggbb", an area on a map
 text    a text of «النص على الشاشة», its middle at x, y; "size": 1.2 times its own. "ink", "accent": other colours than the style's.
 All these take: "depth", "rotation", "alpha", "tilt" and "turn" (degrees, about the lines across and down it), "at", "until", "blend", "as" (a name of
 its own, for one more of the same), and "in": what carries it from then on. The places of what is in another are in that one's own px, as on
@@ -41,16 +43,34 @@ camera  how it stands before it moves: x, y (what of the frame is in the middle)
         very far from the depth in "focus"; 0 is sharp all over.
 effect, style   on one thing, a list of them, or (an effect) the "scene" with all in it. Their names and values: tools/commands.py effects <word>, and
         commands.py styles <name>; a point is [x, y] as parts of the picture's width and height.
-act     what an element does by itself (tools/act.py). At its end it stays as the act left it, and "until" it stands as it did before.
-swap    another element takes its place, its scale and its motion.
-move    "to", where it ends, "by", how far it goes, "from", where it starts; "ease": inOut (default), in, out, linear, hold. A thing: x, y, scale (1, as it
-        was placed), depth, rotation, alpha, tilt, turn, and a line's "draw" (0 to 1); the camera's, a light's (x, y, depth, intensity), and the numbers in
-        "values" of an effect or a style, by its name in "as". Two moves of one value do not overlap.
 cmd     any other command of EffectCraft, last: "@name" is the thing's layer, and in a list all of them; "@name rig" what carries it.
 
-look draws build/look.png in the scene's folder, its picture and its moments, and build/motion.png, a frame every part of a second. It FAILs a line that
-cannot be, a text of the scene without its line, letters outside the safe area, or that 4.5:1 or something in front hides, a picture shown at over
-twice its own size, and a moment on which the frame is not full.
+§2 How it moves
+
+  {"move": "camera", "at": 0, "for": 7, "to": {"zoom": 1.2, "x": 1010}, "ease": "inOut"}
+  {"move": "haze", "at": 0, "for": 7, "by": {"x": 120}, "ease": "linear"}
+  {"swap": "<name>", "to": "<name-2>", "at": 4.2}
+  {"sound": "<what is heard>", "at": 2.1}
+  {"part": "arm", "of": "<name>", "outline": "640,380 730,380 735,870 640,870", "pivot": [685, 410]}
+  {"part": "hand", "of": "arm", "word": "right hand", "pivot": [690, 800]}
+  {"move": "arm", "at": "L01-02", "for": 0.6, "to": {"rotation": -35}}
+  {"pin": "neck", "of": "<name>", "x": 450, "y": 360}
+  {"pin": "chin", "of": "<name>", "x": 450, "y": 210}
+  {"move": "chin", "at": 1.2, "for": 0.5, "by": {"x": 14, "rotation": 6}}
+  {"move": "<a flag's pin>", "for": 1.8, "by": {"y": 16}, "ease": "wave"}
+
+move    "to", where it ends, "by", how far it goes, "from", where it starts; "ease": inOut (default), in, out, linear, hold; or wave: "by"
+        so far to each side, there and back every "for" seconds, to the end or "until". Of a thing: x, y, scale (1, as it was placed), depth, rotation,
+        alpha, tilt, turn, and a line's "draw" (0 to 1); of a part or a pin: x, y, rotation and scale, from how it stands in the picture (0, and 1);
+        the camera's; a light's x, y, depth, intensity; and the numbers in "values" of an effect or a style, by its name in "as". Two moves of one
+        value do not overlap.
+swap    another element takes its place, its scale and its motion; the parts and pins written after it are its own.
+part    a piece of an element, or "of" a part, that turns, moves and grows as one about its "pivot" and carries what is of it. Its "outline" is
+        "x,y x,y …" in the element's own px (images.py grid <video> C01 <name> --made), or a list of them; or "word", which SAM 3 finds it by. "without":
+        what inside it is not it. "behind": true, it is behind the body. The first is at the back. The body goes on under a part wherever it is
+        on both sides of it; what else a part leaves bare is "under" on the element's "add", the name of the same picture without it.
+pin     a point that the picture of an element, or of a part, is held or bent by. What is near a pin goes with it, and what no pin holds follows
+        the nearest: beside a pin that moves stand pins that do not.
 """
 from __future__ import annotations
 
@@ -63,13 +83,12 @@ from pathlib import Path
 from lib import paths, record
 
 ASKED = ("اللحظات: هل يُعرف في كل منها ما يُقال فيها وحدها، بلا كلام؟ وهل تعرف العين أين تنظر أولًا، ويُرى تباعد الطبقات، ويبدو كل ما فيها من عمل واحد؟\n"
-         "وتتابعها: هل يحدث «التحول» أمام العين ما دام الكلام، ويُرى على هاتف؟")
+         "وتتابعها: هل يحدث «التحول» أمام العين ما دام الكلام، ويُرى على هاتف؟ وهل لما يتحرك بأجزائه وزن، بلا فجوة عند مفصل، ولا جزء ناقص أو ينجر مع غيره؟")
 EMPTY = 0.002      # of the frame
 
 
 def built(scene, fx, out: Path):
     """A scene in an EffectCraft session, or what is wrong in it."""
-    from lib import craft
     from lib.build import Builder
     from lib.effectcraft import Refused
     from lib.scene import Plan
@@ -78,14 +97,14 @@ def built(scene, fx, out: Path):
         return None, [f"{scene.id} line {n}: {why}" if n else f"{scene.id}: {why}" for n, why in plan.errors]
     out.mkdir(parents=True, exist_ok=True)
     for x in out.iterdir():      # all but the sheets, which say what is as it was
-        shutil.rmtree(x) if x.is_dir() else x.unlink() if x.name not in ("look.png", "motion.png", "still.png") else None
+        shutil.rmtree(x) if x.is_dir() else x.unlink() if x.name not in ("look.png", "motion.png", "parts.png", "still.png") else None
     b, fails = Builder(plan, fx, out), []
     b.build()
     for n, e in b.refused:
         said = str(e)
         if isinstance(e, Refused):
             record.failed(scene.video, "EffectCraft", e.command, e.params, e.message, scene.id)
-            said = f"{e.command} {json.dumps(e.params, ensure_ascii=False)[:400]}\n    {e.message}\n    takes {craft.catalogue('effectcraft').get(e.command, '')[:900]}"
+            said = e.told("effectcraft")
         fails.append(f"{scene.id} line {n}: {said}" if n else f"{scene.id}: {said}")
     if not fails:
         record.passed(scene.video, "EffectCraft", scene.id, fx.steps)
@@ -184,12 +203,14 @@ def drawn(b, out: Path) -> list[Path]:
     from lib.script import script_of
     lines = script_of(sc.video).lines
     said = [" ".join(lines[x].text for x in sc.lines), f"التحول: {field(plan.chapter.card(sc.id), 'التحول') or ''}"]
-    look = sheets.saved(sheets.under(sheets.grid(tiles, 3), said), out / "look.png")
-    if not any(t.changes() for t in plan.names.values()) and not any(len(i.shows) > 1 or i.shows and i.shows[0].act for i in plan.items.values()):
-        return [look]
+    look = [sheets.saved(sheets.under(sheets.grid(tiles, 3), said), out / "look.png")]
+    if parts := [sheets.Tile(sheets.small(p.image, 300, 300, ground="#6E7078"), name) for i in plan.items.values() for s in i.shows if s.rig and len(s.rig.parts) > 1 for name, p in s.rig.parts.items() if p.image]:
+        look.append(sheets.saved(sheets.grid(parts, 6), out / "parts.png"))
+    if not any(t.changes() for t in plan.names.values()) and not any(len(i.shows) > 1 for i in plan.items.values()):
+        return look
     step = max(1, round(b.frames / 36))
     b.fx.tool("render_frame", comp=b.comp, times=[f / FPS for f in range(0, b.frames, step)][:64], columns=6, max_side=320, path=str(out / "motion.png"), inline=False)
-    return [look, out / "motion.png"]
+    return [*look, out / "motion.png"]
 
 
 def board(video, cid: str, file: Path) -> int:

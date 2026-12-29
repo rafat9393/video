@@ -133,7 +133,7 @@ def read(script: Path, video: Path, known: set[str]) -> list[tuple[int, dict]]:
             bad.append(f'line {n}: a line is {{"id": "<command>", "params": {{...}}}}, with "as" to name what it makes')
             continue
         params = d.setdefault("params", {})
-        if wrong := craft.unfit("filmcraft", d["id"], params):
+        if wrong := craft.unfit(d["id"], params):
             bad.append(f"line {n}: {d['id']}: {wrong}")
             record.failed(video, "FilmCraft", d["id"], params, wrong, "film")
         if d["id"] == "file.import":
