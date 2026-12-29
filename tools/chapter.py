@@ -13,7 +13,7 @@ FAIL (exit 1):
 and once «العناصر» is written:
   elements    a name that is not small Latin letters and digits with - between them, or that another chapter gave to another thing; a kind,
               a source or a scene that is not one of those there are; a thing out of a picture without the word it is found by; one of «مكتبة»
-              that no chapter made; or a row that does not say what moves by itself in it
+              that no chapter made; or a row that does not say how large a thing is ever seen, or what moves by itself in it
 """
 from __future__ import annotations
 
@@ -81,10 +81,12 @@ def check(video, cid: str) -> int:
             fails.append(f"elements: {e.name}: no English word that SAM 3 finds it by")
         if not filled(e.said, 1):
             fails.append(f"elements: {e.name}: its row does not say what it is")
+        if e.kind == "thing" and not 20 <= e.seen <= 8000:
+            fails.append(f"elements: {e.name}: how large it is ever seen: px of the frame that its longer side takes then")
         if not e.acts and NOTHING not in e.moves:
             fails.append(f"elements: {e.name}: what moves by itself in it: the names of its acts, or «{NOTHING}»")
         fails += [f"elements: {e.name}: {x!r} is no act's name: small Latin letters and digits" for x in e.acts if not re.fullmatch(NAME, x)]
-    fails += [f"elements: a row of the table is neither «{'» nor «'.join(KINDS)}»: {' | '.join(c)}" for c in odd_rows(plan)]
+    fails += [f"elements: a row of the table has not its eight cells, or is neither «{'» nor «'.join(KINDS)}»: {' | '.join(c)}" for c in odd_rows(plan)]
     if not [f for f in fails if f.startswith("scenes")]:
         print("the scenes in seconds: " + ", ".join(f"{s.id} {s.length:.2f}" for s in chapters.scenes(video, cid, plan)))
     if not plan.elements:
@@ -96,7 +98,7 @@ def check(video, cid: str) -> int:
 def odd_rows(plan) -> list[list[str]]:
     from lib.script import KINDS, table
     after = plan.text.partition("العناصر")[2]
-    return [c for c in table(after) if len(c) >= 7 and c[2] not in KINDS and not set(c[0]) <= set(":- ") and c[0] != "الاسم"]
+    return [c for c in table(after) if len(c) >= 7 and (c[2] not in KINDS or len(c) < 8) and not set(c[0]) <= set(":- ") and c[0] != "الاسم"]
 
 
 def run() -> int:

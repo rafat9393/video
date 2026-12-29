@@ -4,7 +4,7 @@
   python3 tools/tools_check.py                 # all of them
   python3 tools/tools_check.py --stage 04      # what stage 04 needs
 
-The Craft programs answer with their pinned version and start their server; Pillow joins Arabic letters; the fonts are the pinned files; ffmpeg and
+The Craft programs answer with their pinned version and start their server; Pillow joins Arabic letters; CairoSVG draws; the fonts are the pinned files; ffmpeg and
 ffprobe run.
 FAIL (exit 1): one of them is missing or is not the pinned one, so the stage stops: bash tools/install_tools.sh.
 """
@@ -18,8 +18,8 @@ from pathlib import Path
 
 from lib import paths
 
-STAGES = {"01": ["python"], "02": ["python", "pillow", "fonts"], "03": ["python", "pillow", "fonts", "ffmpeg", "vectorcraft", "effectcraft"],
-          "04": ["python", "pillow", "fonts", "ffmpeg", "anicraft", "effectcraft"], "05": ["python", "pillow", "ffmpeg", "filmcraft"]}
+STAGES = {"01": ["python"], "02": ["python", "pillow", "cairosvg", "fonts"], "03": ["python", "pillow", "cairosvg", "fonts", "ffmpeg", "vectorcraft", "effectcraft"],
+          "04": ["python", "pillow", "cairosvg", "fonts", "ffmpeg", "vectorcraft", "anicraft", "effectcraft"], "05": ["python", "pillow", "ffmpeg", "filmcraft"]}
 
 
 def first_line(*argv: str) -> str:
@@ -54,6 +54,15 @@ def pillow() -> str:
     return f"{pinned('Pillow', PIL.__version__, 'PILLOW_VERSION')} with raqm, {pinned('numpy', numpy.__version__, 'NUMPY_VERSION')}"
 
 
+def cairosvg() -> str:
+    try:
+        import cairosvg as it
+        it.svg2png(bytestring=b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><path d="M0 0H4V4Z"/></svg>')
+    except OSError as e:
+        raise paths.Fail(f"cairosvg finds no cairo library: apt-get install -y libcairo2 ({e})") from e
+    return pinned("CairoSVG", it.__version__, "CAIROSVG_VERSION")
+
+
 def fonts() -> str:
     from lib.cards import PLAIN, TITLES, font_file
     font_file(*PLAIN)
@@ -77,7 +86,7 @@ def ffmpeg() -> str:
     return "; ".join(first_line(x, "-version").split(" Copyright")[0] for x in ("ffmpeg", "ffprobe"))
 
 
-CHECKS = {"python": python, "pillow": pillow, "fonts": fonts, "ffmpeg": ffmpeg, **{name: lambda name=name: craft(name) for name in ("vectorcraft", "anicraft", "effectcraft", "filmcraft")}}
+CHECKS = {"python": python, "pillow": pillow, "cairosvg": cairosvg, "fonts": fonts, "ffmpeg": ffmpeg, **{name: lambda name=name: craft(name) for name in ("vectorcraft", "anicraft", "effectcraft", "filmcraft")}}
 
 
 def check(stage: str | None = None) -> int:

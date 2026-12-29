@@ -1,32 +1,24 @@
 #!/usr/bin/env python3
-"""The acts of an element, in AniCraft: what it does by itself, while the scene places it, lights it and moves the camera (stage 04).
+"""The acts of an element, in AniCraft: what its drawing does by itself, while the scene places it, lights it and moves the camera (stage 04).
 
   python3 tools/act.py <video> <name>              # builds the acts of this element that are not built as they are written now
   python3 tools/act.py <video> C01                    # those of every element of the chapter
 
-An act is elements/<name>/<act>.jsonl, one JSON object a line (# starts a comment). Places are in the element's own pixels, as in
-images.py grid <video> C01 <name> --made. Times are seconds from the start of the act.
+An act is elements/<name>/<act>.jsonl, one JSON object a line (# starts a comment). It moves the joints and the parts that the element's drawing.jsonl
+has, by their names; one that is not where it should be is corrected there, and drawn again (tools/vectors.py). Places are in the element's own
+pixels, times are seconds from the start of the act.
 
   {"act": 2.4, "loop": true}
-  {"under": "<name-2>"}
-  {"part": "arm", "outline": "640,380 730,380 735,870 640,870", "pivot": [685, 410]}
-  {"part": "hand", "word": "right hand", "pivot": [690, 800], "on": "arm"}
-  {"pin": "neck", "x": 450, "y": 360}
-  {"pin": "chin", "x": 450, "y": 210}
+  {"move": "head", "at": 0.2, "for": 0.7, "to": {"rotation": 6}}
   {"move": "arm", "at": 0.3, "for": 0.6, "to": {"rotation": -35}}
-  {"move": "chin", "at": 0.9, "for": 0.5, "to": {"x": 14, "y": 8}, "ease": "out"}
+  {"move": "arm.hand", "at": 0.45, "for": 0.6, "to": {"rotation": -12}, "ease": "out"}
 
-act     how long it is. "loop": it ends as it began, and can go on again for as long as the scene shows it.
-part    a piece that turns, moves and grows as one about its pivot, and carries what is "on" it. Its "outline" is "x,y x,y …", or a list of them;
-        or "word", which SAM 3 finds it by. "without": what inside it is not it. "behind": true, it is behind the body. The first is at the back.
-under   the same picture of the element without its parts, an element of its own, for a part that leaves much of what is under it bare. With
-        none, the body goes on a little way under each part, and across a part that lies all inside it.
-pin     a point that the picture is held or bent by, on the body or "on" a part. What is near a pin goes with it, so what stays still beside what
-        bends needs pins of its own, which do not move.
-move    "to": how far from its rest, where all is 0 and "scale" 1; or "by", from where it is. A part: x, y, rotation, scale; a pin: x, y.
-        "ease": inOut (default), in, out, linear or hold. The body is a part too: "body".
+act     how long it is. "loop": it ends as it began, and can go on again for as long as the scene shows it. "large", 1 to 2: it is drawn so much
+        larger, for a scene that comes near.
+move    a joint, with all that it carries, a part, or "body", all of it, about the middle of its foot. "to": how far from its rest, where x, y
+        and rotation (degrees, clockwise) are 0 and scale 1; or "by", from where it is. "ease": inOut (default), in, out, linear or hold.
 
-It draws elements/<name>/<act>/look.png: the element, its parts apart, and twelve moments of the act.
+It draws elements/<name>/<act>/look.png: twelve moments of the act.
 """
 from __future__ import annotations
 
@@ -36,26 +28,19 @@ import re
 
 from lib import paths, record
 
-ASKED = "الأجزاء: هل في كل منها كل ما هو منه وحده، وهل بقي الجسد تحتها سليمًا؟ واللحظات: هل تُرى الحركة وتُفهم، بوزن وتوقيت طبيعيين، بلا فجوة عند مفصل ولا جزء ينجر مع غيره؟"
+ASKED = "اللحظات: هل تُرى الحركة وتُفهم، بوزن وتوقيت طبيعيين، ويتبع كل شيء ما يحمله، بلا فجوة ولا كسر عند مفصل؟"
 
 
 def look(act) -> list:
     from PIL import Image
     from lib import sheets
-
-    def on(im):
-        out = Image.new("RGBA", im.size, "#6E7078")
-        out.alpha_composite(im)
-        return out
-    files = sorted(act.dir.glob("frame_*.png"))
-    at = sorted({round(i * (len(files) - 1) / 11) for i in range(12)})
-    tiles = [sheets.Tile(sheets.small(on(p.image), 300, 300), name) for name, p in act.parts.items()] if len(act.parts) > 1 else []
-    moments = []
-    for i in at:
+    files, moments = sorted(act.dir.glob("frame_*.png")), []
+    for i in sorted({round(i * (len(files) - 1) / 11) for i in range(12)}):
         with Image.open(files[i]) as im:
-            moments.append(sheets.Tile(sheets.small(on(im.convert("RGBA")), 300, 300), f"{i / 30:.2f} s"))
-    rows = [sheets.grid(tiles, 6)] if tiles else []
-    return [sheets.saved(sheets.stack([*rows, sheets.grid(moments, 6)]), act.dir / "look.png")]
+            on = Image.new("RGBA", im.size, "#6E7078")
+            on.alpha_composite(im.convert("RGBA"))
+        moments.append(sheets.Tile(sheets.small(on, 300, 300), f"{i / 30:.2f} s"))
+    return [sheets.saved(sheets.grid(moments, 6), act.dir / "look.png")]
 
 
 def build(video, given: list[str]) -> int:
@@ -69,20 +54,17 @@ def build(video, given: list[str]) -> int:
         found = sorted(f.stem for f in library.folder(video, name).glob("*.jsonl") if f.stem != "drawing")
         fails += [f"{name}: no {library.folder(video, name) / a}.jsonl, an act that its row names" for a in dict.fromkeys(named) if a not in found]
         for one in found:
-            try:
-                acts.made(video, name, one)
+            if not acts.due(video, name, one):
                 continue
-            except paths.Fail:
-                pass
             where = f"{name}/{one}"
             try:
                 act = acts.Act(video, name, one)
                 if act.bad:
                     raise paths.Fail("\n".join(f"line {n}: {why}" for n, why in act.bad))
-                steps = act.build()
+                said, steps = act.build()
                 record.passed(video, "AniCraft", where, steps)
                 seen += look(act)
-                print(f"ok {where}: {act.frames} frames", flush=True)
+                print(f"ok {where}: {act.frames} frames, {said['poses']} poses, {said['shapes']} shapes in AniCraft", flush=True)
             except acts.Refused as e:
                 record.failed(video, "AniCraft", e.command, e.params, e.message, where)
                 fails.append(f"{where}: {e.command} {json.dumps(e.params, ensure_ascii=False)}\n    {e.message}\n    takes {craft.catalogue('anicraft').get(e.command)}")

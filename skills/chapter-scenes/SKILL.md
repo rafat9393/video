@@ -1,20 +1,20 @@
 ---
 name: chapter-scenes
-description: Turn a chapter of the recorded voice into scenes, have each made whole in one picture, then make its elements, from the web or generated, and cut them out. Stage 03, and whenever a scene's idea, picture or element is changed.
+description: Turn a chapter of the recorded voice into scenes, have each made whole in one picture, then make the pictures of its elements, from the web or generated, and cut them out to be drawn. Stage 03, and whenever a scene's idea, picture or element is changed.
 ---
 
 # صور الفصل
 
-من صوت رافت في الفصل إلى بطاقات مشاهده في `chapters/C01/chapter-v<k>.md`، ثم صورة كاملة لكل مشهد، ثم عناصره كل منها وحده، ثم المشاهد مركّبة منها في العمق. البطاقات من القالب بعناوينه وجداوله كما هي لأن الأدوات تقرؤها.
+من صوت رافت في الفصل إلى بطاقات مشاهده في `chapters/C01/chapter-v<k>.md`، ثم صورة كاملة لكل مشهد، ثم عناصره كل منها وحده، مقصوصًا ثم مرسومًا، ثم المشاهد مركّبة منها في العمق. البطاقات من القالب بعناوينه وجداوله كما هي لأن الأدوات تقرؤها.
 
 ## 0. من ماذا يُصنع المشهد
 
-المشهد طبقات من الصور الواقعية في عمق حقيقي أمام كاميرا واحدة: مكان بعيد يملأ الإطار، وفيه أو أمامه عناصر، كل منها صورة مقصوصة كاملة لها بُعدها.
+المشهد طبقات من الرسوم الغنية في عمق حقيقي أمام كاميرا واحدة: مكان بعيد يملأ الإطار، وفيه أو أمامه عناصر، كل منها كامل وله بُعده. وكل رسم يأخذه VectorCraft من صورة واقعية: فما ليس في الصورة لا يُرسم، وما ضعف فيها يضعف فيه.
 
-- **الكاميرا** تقترب وتبتعد وتنتقل وتميل، والقريب يتحرك معها أكثر من البعيد، والعدسة تنقل الحدّة من بُعد إلى بُعد. ولا ترى من المكان أبعد مما في صورته، ولا العنصر من جانب ليس في صورته.
+- **الكاميرا** تقترب وتبتعد وتنتقل وتميل، والقريب يتحرك معها أكثر من البعيد، والعدسة تنقل الحدّة من بُعد إلى بُعد. ولا ترى من المكان أبعد مما في رسمه، ولا العنصر من جانب ليس فيه.
 - **كل عنصر** ينتقل ويدور ويكبر، ويدخل ويخرج، ويحل محله آخر، ويضيئه الضوء ويظلله.
-- **والعنصر يتحرك بأجزائه وحده**: رأس يلتفت، وذراع ترتفع، وراية تخفق، وعربة تدور عجلاتها، بأجزاء تدور حول مفاصلها وصورة تنثني في مواضع. الحركة الصغيرة الصادقة تخرج منه، لا مشي ولا التفاف كامل: لذلك وقفة أخرى، عنصر آخر يحل محله.
-- **ما ليس صورة**: خطوط وطرق وحدود ترسم نفسها على خريطة، وضوء، وضباب، وغبار، وشرر، ومطر، وظل يمر.
+- **والعنصر يتحرك بأجزائه وحده**: رأس يلتفت، وذراع ترتفع، وراية تخفق، وعربة تدور عجلاتها: رسم ينثني عند مفاصله وهو قطعة واحدة، وأجزاء تدور حول محاورها. الحركة الصغيرة الصادقة تخرج منه، لا مشي ولا التفاف كامل: لذلك وقفة أخرى، عنصر آخر يحل محله.
+- **ما ليس رسمًا**: خطوط وطرق وحدود ترسم نفسها على خريطة، وضوء، وضباب، وغبار، وشرر، ومطر، وظل يمر.
 
 ## 1. الأفكار
 
@@ -28,7 +28,7 @@ python3 tools/chapter.py <video> C01     # البطاقات كاملة، ومد�
 
 ## 2. صورة كل مشهد، ثم مما يُصنع
 
-لكل مشهد صورة كاملة، `chapters/C01/images/S01-01`: منها تُؤخذ هيئة كل شيء وموضعه وحجمه وضوؤه، وبها يُقارن بعد تركيبه.
+لكل مشهد صورة كاملة، `chapters/C01/images/S01-01`: منها تُؤخذ هيئة كل شيء وموضعه وحجمه وضوؤه، ومنها يُرسم ما هو كامل فيها، وبها يُقارن المشهد بعد تركيبه.
 
 | المشهد | صورته |
 |---|---|
@@ -44,6 +44,7 @@ Scene: <المشهد من بطاقته، في أقوى لحظاته: من فيه
 Photorealistic cinematic key art for a documentary film, horizontal 16:9.
 Built in clear depth layers: <القريب>, <الوسط، وفيه البؤرة>, <البعيد>. Each layer clearly separated from the one behind it by light.
 <الهوية>
+Directional light in clear steps of light and shade, crisp edges, clean air: no glow, haze, smoke, dust, light rays, blur, soft shadows or film grain.
 Real proportions, natural skin, cloth and materials, rich detail. No text, letters, numbers, logos, borders or floating icons.
 ```
 
@@ -62,14 +63,15 @@ python3 tools/images.py sheet <video> C01
 | الاسم | حروف إنجليزية صغيرة وشرطات، واسم واحد للشيء في الفيديو كله |
 | ما هو | وإلى أين يكتمل، وما يخلو منه إن كان مكانًا |
 | النوع | `مكان`: يملأ الإطار، وخلف كل شيء. أو `شيء`: مقصوص |
-| المصدر | `مشهد`: يُقص من صورة المشهد كما هو فيها، حين يظهر فيها كاملًا وبحجم يكفي. `مولدة`: ما اختفى بعضه، أو سيكبر، أو يتحرك بأجزائه، والمكان بعد أن يخلو مما أمامه. `ويب`: المعروف بعينه. `رسم`: ما هو خط أو شكل نقي على خريطة أو وثيقة، كحدود وطريق وشعار. `مكتبة`: ما صنعه فصل قبله كما هو |
-| كلمة SAM 3 | اسمه العام بالإنجليزية كلمة أو كلمتين. وإن تكرر في الصورة فرقمه من اليسار: `man 2`. وتُترك للمكان والمرسوم |
+| المصدر | `مشهد`: يُقص من صورة المشهد كما هو فيها، حين يظهر فيها كاملًا وبحجم يكفي. `مولدة`: ما اختفى بعضه، أو سيكبر، أو يتحرك بأجزائه، والمكان بعد أن يخلو مما أمامه. `ويب`: المعروف بعينه. `رسم`: ما لا صورة له لأنه خط أو شكل نقي، كحدود وطريق على خريطة. `مكتبة`: ما صنعه فصل قبله كما هو |
+| كلمة SAM 3 | اسمه العام بالإنجليزية كلمة أو كلمتين. وإن تكرر في الصورة فرقمه من اليسار: `man 2`. وتُترك للمكان ولما مصدره `رسم` أو `مكتبة` |
 | المشاهد | كل مشهد هو فيه، وأولها الذي يُقص من صورته |
+| أكبره في الإطار | كم بكسلًا يأخذ ضلعه الأطول من إطار 1920×1080 حين يُرى أكبر ما يكون، ومعه اقتراب الكاميرا، ولو خرج بعضه من الإطار. منه عدد أشكاله. ويُترك للمكان |
 | ما يتحرك وحده فيه | اسم لكل حركة يفعلها بأجزائه، بالإنجليزية، أو «لا شيء» |
 
 العنصر الواحد يخدم مشاهد كثيرة، والمكان الواحد يُرى من قرب ومن بعد وفي ضوء آخر: ما عاد فلا يُصنع ثانية. وإنسان في صورة حقيقية له «لا شيء» دائمًا.
 
-## 3. عناصر الفصل
+## 3. صور العناصر وقصها
 
 ما في الجدول يُصنع كله معًا: `elements/<name>/source` لكل `مولدة` و`ويب`، ولما هو `مشهد` لا ملف. ومع كل وصف مولّد صورة مشهده مرجعًا.
 
@@ -77,7 +79,7 @@ python3 tools/images.py sheet <video> C01
 
 ```text
 <الشيء> exactly as in the reference image: same person, clothes, pose, angle, light and materials. Complete <إلى أين يكتمل>, nothing in front of it, filling most of the frame.
-Photorealistic, rich detail.
+Photorealistic, rich detail, crisp edges, clear steps of light and shade.
 Alone on one flat plain pure green background, no shadow or reflection on it, no other object.
 ```
 
@@ -86,10 +88,10 @@ Alone on one flat plain pure green background, no shadow or reflection on it, no
 **المكان**:
 
 ```text
-The place in the reference image, from the same view and in the same light, without <ما يقف أمامه>. What they covered is completed naturally, and all the rest stays exactly as it is. Photorealistic. No people, text or logos.
+The place in the reference image, from the same view and in the same light, without <ما يقف أمامه>. What they covered is completed naturally, and all the rest stays exactly as it is. Photorealistic, crisp, clean air, no glow, haze or blur. No people, text or logos.
 ```
 
-ثم تُقص كلها، ويُنظر إلى حافة كل منها:
+ثم تُقص كلها، ويُنظر إلى حافة كل منها. وبعدها تُرسم كلها (`skills/vectorcraft-drawing/SKILL.md`):
 
 ```bash
 python3 tools/images.py cut <video> C01

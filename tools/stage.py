@@ -16,7 +16,7 @@ The command that ends a job prints what the next one needs and has not been prin
 
 close FAILs (exit 1), and hands nothing over, on whatever the step's own checks fail, and on:
   any      a step that is not the one in hand: a change to an earlier one starts with open <video> and its name
-  03       an element that is not made of its picture or its script as it is now, or a scene that scene.py look has not passed as it is written
+  03       an element that is not cut out of its picture and drawn as it is now, or a scene that scene.py look has not passed as it is written
   04       a scene that is not rendered as it is written now, or no preview of these scenes
   05       no renders/film-v<k>.mp4 of these scenes and this edit/film.jsonl that passed its check; no publish/package-v<k>.md
 next goes to the first step that was not approved yet. Before it, one that was approved and that a later change has left behind: the motion of a
@@ -36,7 +36,7 @@ from pathlib import Path
 from lib import paths, record
 
 STEP = re.compile(r"01|02|0[34]-C\d{2}|05")
-CRAFT = {"03": ("VectorCraft", "EffectCraft"), "04": ("AniCraft", "EffectCraft"), "05": ("FilmCraft",)}
+CRAFT = {"03": ("VectorCraft", "EffectCraft"), "04": ("VectorCraft", "AniCraft", "EffectCraft"), "05": ("FilmCraft",)}
 TEMPLATE = paths.REPO / "stages" / "01-script" / "state-template.md"
 END = "— آخر الفتح —"
 GOES_ON = "الأمر التالي:"
@@ -49,11 +49,10 @@ READS = {"01": ((("skills/script-writing/SKILL.md", ""), ("stages/01-script/scri
          "02": (((LOOK, ""), ("rules/DESIGN.md", ""), ("stages/02-style/style-template.md", ""), (START, "")),),
          "03": (((SCENES, "§0 §1"), ("rules/DESIGN.md", ""), ("rules/ARABIC-TEXT.md", "§1"), ("stages/03-chapter-pictures/chapter-template.md", ""), (START, "")),
                 ((SCENES, "§0 §2"), ("rules/DESIGN.md", "§2 §3")),
-                ((SCENES, "§0 §3"), ("tools/images.py", "")),
+                ((SCENES, "§0 §3"), ("tools/images.py", ""), (DRAW, ""), ("tools/vectors.py", "")),
                 ((BUILD, "§1 §2"), ("rules/ARABIC-TEXT.md", "§2"), ("tools/scene.py", ""), (START, ""))),
          "04": ((("skills/anicraft-acts/SKILL.md", ""), ("tools/act.py", ""), (BUILD, "§1 §3"), ("rules/DESIGN.md", "§2 §4"), ("tools/scene.py", ""), (START, "")),),
          "05": ((("skills/filmcraft-assembly/SKILL.md", ""), ("tools/film.py", ""), (START, "")),)}
-DRAWN = ((DRAW, ""), ("tools/vectors.py", ""))      # what the third job of 03 reads too, when an element of the chapter is drawn
 # what each stage makes, its rounds among it: an opening shows the newest of what is written, and names the rest
 MADE = {"01": ("script/script-v*.md",), "02": ("style/style-v*.md", "style/look-*"), "03": ("chapters/{c}/chapter-v*.md", "chapters/{c}/images/S*", "chapters/{c}/scenes/S*/scene.jsonl"),
         "04": ("chapters/{c}/rounds.md",), "05": ("edit/film.jsonl", "edit/music/*", "edit/sfx/*", "publish/package-v*.md")}
@@ -61,7 +60,7 @@ MADE = {"01": ("script/script-v*.md",), "02": ("style/style-v*.md", "style/look-
 WRITTEN = {"01": ("script", "script"), "02": ("style", "style"), "03": ("chapters/{c}", "chapter"), "05": ("publish", "package")}
 # what the video's one file holds (WORKFLOW.md §2): the rest is built from it
 KEPT = ("00-state.md", "learned.md", "time.log", "source/*", "script/script-v*.md", "style/style-v*.md", "style/look-*", "voice/*", "elements/*/source.*", "elements/*/cut.json",
-        "elements/*/drawn.txt", "elements/*/*.jsonl", "elements/*/*-found.json", "chapters/C*/*.md", "chapters/C*/images/S*.*", "chapters/C*/scenes/S*/scene.json*", "edit/film.jsonl",
+        "elements/*/drawn.json", "elements/*/*.jsonl", "elements/*/*-found.json", "chapters/C*/*.md", "chapters/C*/images/S*.*", "chapters/C*/scenes/S*/scene.json*", "edit/film.jsonl",
         "edit/music/*", "edit/sfx/*", "publish/*")
 VOICE = ("سجّل الاسكربت بصوتك، وأرسل ملفك بعد هندسته ومعه ملف توقيتات أسطره المأخوذ منه (SRT أو VTT، أو جدول فيه بداية كل سطر ونهايته): ملف للفيديو كله، أو ملف لكل فصل "
          "قبل أن يبدأ. فالمشاهد تُبنى على توقيتك.\n\n")
@@ -229,7 +228,7 @@ def the_script(video: Path, _) -> str:
 def identity(video: Path) -> str:
     from lib.script import field, style_of
     text = style_of(video)
-    return "\n".join(f"{x}: {field(text, x)}" for x in ("المشهد النموذج", "النمط المختار", "الهوية", "الكاميرا والحركة"))
+    return "\n".join(f"{x}: {field(text, x)}" for x in ("المشهد النموذج", "النمط المختار", "الهوية", "الجو", "الكاميرا والحركة"))
 
 
 def voiced(video: Path, cid: str) -> tuple[bool, str]:
@@ -270,8 +269,8 @@ def to_build(video: Path, cid: str) -> str:
         for e in plan.elements.values():
             if s.id in e.scenes:
                 with contextlib.suppress(paths.Fail):
-                    (w, h), said = library.size(library.image(video, e.name)), library.told(video, e.name)
-                    rows.append(f"    {e.name} {w}×{h} px: {e.said}" + ("، من صورة هذا المشهد" if Path(said.get("file", "")).stem == s.id else "") + (f"، حركاته: {'، '.join(e.acts)}" if e.acts else ""))
+                    (w, h), said = library.size(video, e.name), library.told(video, e.name)
+                    rows.append(f"    {e.name} {w}×{h} px: {e.said}" + ("، من صورة هذا المشهد" if Path(said.get("file", "")).stem == s.id else "") + (f"، حركاته: {'، '.join(e.acts)}، بما في رسمه: {'، '.join(library.moving(video, e.name))}" if e.acts else ""))
         out.append("\n".join(rows))
     return "\n\n".join(out)
 
@@ -327,31 +326,20 @@ def in_hand(video: Path, step: str) -> int:
 
 def unmade(video: Path, cid: str) -> list[str]:
     """The elements of a chapter that are not made as they are now."""
-    import vectors
-    from lib import library
+    from lib import drawing, library
     from lib.script import plan_of
     out = []
     for name, row in plan_of(video, cid).elements.items():
         try:
-            if row.source == "drawn" and vectors.due(video, name):
-                out.append(f"{name} is not drawn as its script is now: vectors.py {video} {cid}")
-            elif row.source in ("scene", "made", "web") and library.due(video, cid, row):
-                out.append(f"{name} is not made of its picture as it is now: images.py cut {video} {cid}")
-            elif row.source == "library":
-                library.image(video, name)
+            if row.source in ("scene", "made", "web") and library.due(video, cid, row):
+                out.append(f"{name} is not cut out of its picture as it is now: images.py cut {video} {cid}, then vectors.py {video} {cid}")
+            elif drawing.due(video, name):
+                out.append(f"{name} is not drawn as it is now: vectors.py {video} {cid}")
+            elif row.acts and not (library.folder(video, name) / "rig").is_dir():
+                out.append(f"{name}: its row has {', '.join(row.acts)}, and nothing in its drawing.jsonl says what moves: a joint or a part, then vectors.py {video} {cid}")
         except paths.Fail as e:
             out.append(str(e))
     return out
-
-
-def reads(video: Path, step: str, job: int) -> tuple:
-    stage, cid = parts(step)
-    if stage == "03" and job == 2:
-        from lib.script import plan_of
-        with contextlib.suppress(paths.Fail):
-            if any(e.source == "drawn" for e in plan_of(video, cid).elements.values()):
-                return (*READS["03"][2], *DRAWN)
-    return READS[stage][job]
 
 
 def titled(name: str, sections: str = "") -> str:
@@ -364,7 +352,7 @@ def told(video: Path, step: str, job: int, printed=()) -> list[tuple[str, str]]:
     for title_ in printed:
         name, _, sections = title_.partition(" ")
         had.setdefault(name, set()).update(re.findall(r"§\d", sections) or [""])
-    for name, sections in reads(video, step, job):
+    for name, sections in READS[stage][job]:
         if name == START:
             label, begins = STARTS[stage][job]
             if label not in printed and (said := heard(lambda: print(begins(video, cid)))[1]):

@@ -107,14 +107,25 @@ class Refused(Exception):
         self.number, self.message = number, message
 
 
-def draw(steps: list[dict], document: Path, picture: Path, wide: int) -> None:
-    """Runs steps in VectorCraft, and saves the document they make and its picture, on nothing, this many px wide."""
-    given = document.with_name(document.stem + "-steps.jsonl")
+def draw(steps: list[dict], exports: list[Path], wide: int, begun: Path | None = None) -> None:
+    """Runs steps in VectorCraft, on a drawing that it opens or from nothing, and saves what they make: its document, its SVG, and its picture, on
+    nothing, this many px wide."""
+    given = exports[0].with_name(exports[0].stem + "-steps.jsonl")
     given.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in steps), encoding="utf-8")
-    ran = subprocess.run([program("vectorcraft"), "run", "--commands", str(given), "--export", str(document), "--export", str(picture), "--width", str(wide), "--background", "transparent"],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ran = vectorcraft(*(["--in", begun] if begun else []), *(["--commands", given] if steps else []), *(x for f in exports for x in ("--export", f)), "--width", wide, "--background", "transparent")
     given.unlink()
     if ran.returncode:
         message = ran.stderr.strip()
         at = re.search(r"step (\d+)", message)
         raise Refused(int(at.group(1)) if at else -1, message)
+
+
+def picture(document: Path, out: Path, wide: int) -> None:
+    """A drawing's picture at another size."""
+    ran = vectorcraft("--in", document, "--export", out, "--width", wide, "--background", "transparent")
+    if ran.returncode:
+        raise Fail(f"VectorCraft drew no {out.name}: {ran.stderr.strip()}")
+
+
+def vectorcraft(*given) -> subprocess.CompletedProcess:
+    return subprocess.run([program("vectorcraft"), "run", *map(str, given)], capture_output=True, text=True, encoding="utf-8", errors="replace")

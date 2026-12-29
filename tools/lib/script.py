@@ -149,6 +149,7 @@ class ElementRow:
     source: str
     word: str
     scenes: list[str]
+    seen: int      # px of the frame that its longer side takes when it is seen largest
     acts: list[str]
     moves: str
 
@@ -172,11 +173,11 @@ class Plan:
             elif TEXT.fullmatch(c[0]):
                 self.twice += [c[0]] if c[0] in self.texts else []
                 self.texts[c[0]] = Words(c[0], written(c[1]), *(x.strip("` ") for x in (c[2:4] + ["", ""])[:2]))
-            elif len(c) >= 7 and c[2] in KINDS:
+            elif len(c) >= 8 and c[2] in KINDS:
                 name = c[0].strip("` ")
                 self.twice += [name] if name in self.elements else []
                 self.elements[name] = ElementRow(name, c[1], KINDS[c[2]], SOURCES.get(c[3], ""), c[4].strip("` "), SCENE.findall(c[5]),
-                                                 [] if NOTHING in c[6] else latin(c[6]), c[6])
+                                                 int((re.findall(r"\d+", western(c[6])) or [0])[0]), [] if NOTHING in c[7] else latin(c[7]), c[7])
 
     def card(self, sid: str) -> str:
         """A scene's card with its heading, without what the template says beside each of its fields."""

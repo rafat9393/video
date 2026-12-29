@@ -23,7 +23,7 @@ KEY = "ROBOFLOW_API_KEY"
 SERVICE = "https://serverless.roboflow.com/sam3/concept_segment"
 SENT = 1600        # px: the longer side of the picture that is sent
 WORDS, WAIT = 16, 60      # one request takes no more words, and is waited for so many seconds
-FLAT = 0.9         # of a picture's edge has its ground's colour, when the ground is one
+FLAT = 0.7         # of a picture's edge has its ground's colour, when the ground is one: a bust may leave it by one side
 
 
 # ---------- where it is ----------

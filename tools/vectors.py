@@ -1,129 +1,132 @@
 #!/usr/bin/env python3
-"""The elements that are drawn, «رسم» in their rows: maps, borders, emblems, ornaments and lines, built in VectorCraft from their scripts (stage 03).
+"""The elements of a chapter drawn in VectorCraft (stage 03): each one's picture turns by itself into rich shapes, a drawing of its own that is then
+corrected, parted and jointed there, and that AniCraft moves and the scenes show.
 
-  python3 tools/vectors.py <video> C01                 # every drawing of the chapter that is not made of its script as it is now
+  python3 tools/vectors.py <video> C01                 # every element of the chapter that is not drawn as it is now
   python3 tools/vectors.py <video> <name>      # this one
 
-A drawing is elements/<name>/drawing.jsonl, one JSON object a line (# starts a comment). Its first line is its sheet, in px, and it is drawn on
-nothing: what no shape covers stays transparent. The others are VectorCraft's commands (§2 of the skill; tools/commands.py vectorcraft <word>).
+An element out of a picture needs no script to be drawn. What it needs besides is elements/<name>/drawing.jsonl, one JSON object a line (# starts a
+comment), its places in the element's own pixels, on images.py grid <video> C01 <name> --made; so does an element that is drawn from nothing, «رسم».
 
-  {"canvas": [1600, 1200]}                             the sheet: as large as it will ever be shown
-  {"canvas": "<place>"}                                or the sheet of another element, to be drawn over it, on images.py grid <video> C01 <place> --made.
-                                                       In a scene it lies where it was drawn: {"add": "<name>", "in": "<place>"}
-  {"command": "path.create", "params": {"d": "M100 900 C200 700 380 640 540 720 Z"}, "as": "shape"}
-  {"command": "paint.setFill", "params": {"color": "#rrggbb"}}
+  {"joint": "head", "at": [450, 520], "to": [455, 120]}
+  {"joint": "arm.hand", "at": [690, 800], "to": [700, 940]}
+  {"part": "wheel", "outline": "640,380 730,380 735,870 640,870", "pivot": [685, 620]}
+  {"colors": {"tint": "#rrggbb", "much": 0.4, "contrast": 1.1}, "word": "coat"}
+  {"detail": 1.5}
+  {"under": "<name-2>"}
 
-"as" names what a line makes ("as": ["a", "b"] for several), and "@shape" is its id in any later line. A line that cannot be is said with its number.
+joint    where the drawing bends in one piece: "at" is the middle of the joint, and "to" the end of what it moves. What one carries has its name
+         after a dot: arm.hand is carried by arm. Cloth, a flag and a long tail take a few, one on another.
+part     a piece that is not one with the rest at its edge, and turns about its "pivot" as it is, a wheel, a door, a sword. Its "outline" is
+         "x,y x,y …", or a list of them; or "word", which SAM 3 finds it by. "without": what inside it is not it. "behind": true, it is behind the
+         rest. What was under it goes on beneath it; arm.sword is carried by arm.
+under    the same picture of the element without its parts, an element of its own, for a part that leaves much of what is under it bare.
+colors   on the whole element, or where its "outline" or "word" is: "light", "contrast", "saturation", times as much; "tint", a colour that takes the
+         place of its own, "much" of it (0 to 1). Its lights and shades stay.
+detail   times as many shapes as it would have for how large it is seen (its row), for a face or a pattern that came out poor.
+command  VectorCraft's own, on what is drawn: {"command": "path.create", "params": {"d": "M100 900 C200 700 380 640 540 720 Z"}, "as": "shape"}, then
+         {"command": "paint.setFill", "params": {"color": "#rrggbb"}}. "as" names what a line makes ("as": ["a", "b"] for several), and "@shape" is its
+         id in any later line. The others: tools/commands.py vectorcraft <word>.
+canvas   the first line of what is drawn from nothing, with command lines alone after it, and joints: {"canvas": [1600, 1200]}, its sheet, in px; or
+         {"canvas": "<element>"}, the sheet of another, to be drawn over it. In a scene it lies where it was drawn: {"add": "<name>", "in": "<element>"}
+
+A line that cannot be is said with its number.
 """
 from __future__ import annotations
 
 import argparse
-import json
+import os
 import re
+from concurrent.futures import ProcessPoolExecutor
 
 from lib import paths, record
 
-ASKED = "كل رسم على داكن وفاتح، وفوق ما رُسم عليه: هل يُعرف ما هو من نظرة وعلى هاتف؟ وهل خطوطه نظيفة متصلة، وبمستوى الصور التي سيقف بينها، لا رسمًا مسطحًا دخل عليها؟"
+ASKED = ("كل رسم بجانب صورته، ثم الموضع الذي ابتعد فيه عنها أكثر: هل هو هو نفسه من نظرة، بوجهه ونظرته ومادته ودرجات ضوئه؟ وهل حوافه نظيفة؟\n"
+         "وما يتحرك، مدارًا في الجهتين: هل ينثني من موضعه الصحيح، ومعه كل ما هو منه وحده، بلا فجوة ولا شيء ينجر معه؟")
+BEND, TURN = 25, 15      # degrees that a joint and a part are shown turned
 
 
-def read(video, name: str) -> tuple[tuple[int, int], str, list[dict], list[int]]:
-    """A drawing's sheet, the element it is drawn over, its steps as VectorCraft takes them, and the line of each."""
-    from lib import craft, library
-    file = library.folder(video, name) / "drawing.jsonl"
-    if not file.is_file():
-        raise paths.Fail(f"no {file}")
-    size, over, steps, lines, names, bad = None, "", [], [], {}, []
-
-    def ids(v):
-        if isinstance(v, dict):
-            return {k: ids(x) for k, x in v.items()}
-        if isinstance(v, list):
-            return [ids(x) for x in v]
-        if isinstance(v, str) and v.startswith("@"):
-            if v[1:] not in names:
-                bad.append(f"line {n}: nothing before it is named {v[1:]}")
-            return names.get(v[1:], v)
-        return v
-    for n, raw in enumerate(file.read_text(encoding="utf-8").splitlines(), 1):
-        if not raw.strip() or raw.lstrip().startswith("#"):
-            continue
-        try:
-            d = json.loads(raw)
-            if "canvas" in d:
-                over = d["canvas"] if isinstance(d["canvas"], str) else ""
-                size = library.size(library.image(video, over)) if over else tuple(int(v) for v in d["canvas"])
-                continue
-            step = {"command": d["command"], "params": ids(d.get("params", {}))}
-        except (ValueError, KeyError, TypeError) as e:
-            bad.append(f'line {n}: not a step {{"command": ..., "params": {{...}}}}: {type(e).__name__} {e}')
-            continue
-        if wrong := craft.unfit("vectorcraft", step["command"], step["params"]):
-            bad.append(f"line {n}: {step['command']} {json.dumps(d.get('params', {}), ensure_ascii=False)}: {wrong}")
-            record.failed(video, "VectorCraft", step["command"], d.get("params", {}), wrong, name)
-        where = craft.made(step["command"])
-        for i, x in enumerate(d["as"] if isinstance(d.get("as"), list) else [d["as"]] if d.get("as") else []):
-            names[x] = f"${len(steps) + 2}." + (f"ids.{i}" if where.startswith("ids") else where)      # after the two steps of draw()
-        steps.append(step)
-        lines.append(n)
-    if not size:
-        bad.append('no {"canvas": [width, height]}')
-    if not steps and not bad:
-        bad.append("it has no steps")
-    if bad:
-        raise paths.Fail(f"{len(bad)} lines to correct in {file}; VectorCraft was not started\n    " + "\n    ".join(bad))
-    return size, over, steps, lines
-
-
-def due(video, name: str) -> bool:
-    from lib import library, pictures
-    said = library.folder(video, name)
-    kept = said / "drawn.txt"
-    return not (said / "element.png").is_file() or not kept.is_file() or kept.read_text(encoding="utf-8") != pictures.digest(said / "drawing.jsonl")
-
-
-def draw(video, name: str) -> str:
-    """Draws one, and answers with what it is drawn over."""
-    from lib import craft, library, pictures
-    (w, h), over, steps, lines = read(video, name)
-    folder = library.folder(video, name)
-    first = [{"command": "file.new", "params": {"width": w, "height": h}}, {"command": "paint.setStroke", "params": {"none": True, "defaultsOnly": True}}]      # no black line round every shape
+def draw(video, name: str) -> tuple:
+    """Draws one, in a process of its own: what it made, or what stopped it, and what VectorCraft refused."""
+    from lib import drawing
+    one = None
     try:
-        craft.draw(first + steps, folder / "drawing.vectorcraft", folder / "element.png", w)
-    except craft.Refused as e:
-        at = e.number - len(first)
-        if not 0 <= at < len(steps):
-            raise paths.Fail(f"VectorCraft: {e.message}") from e
-        step = steps[at]
-        record.failed(video, "VectorCraft", step["command"], step["params"], e.message, name)
-        raise paths.Fail(f"line {lines[at]}: {step['command']} {json.dumps(step['params'], ensure_ascii=False)[:400]}\n    {e.message}\n"
-                         f"    takes {craft.catalogue('vectorcraft').get(step['command'])}") from e
-    record.passed(video, "VectorCraft", name, [(s["command"], s["params"]) for s in steps])
-    (folder / "drawn.txt").write_text(pictures.digest(folder / "drawing.jsonl"), encoding="utf-8")
-    return over
+        one = drawing.Drawing(video, name)
+        return name, one.build(), "", one.refused, [(s["command"], s["params"]) for s in one.steps]
+    except paths.Fail as e:
+        return name, None, str(e), one.refused if one else [], []
+
+
+def seen(video, name: str, row=None) -> list:
+    """An element's drawing beside its picture, and where the two are farthest apart; then each joint and each part turned both ways."""
+    import numpy as np
+    from PIL import Image
+    from lib import cutting, library, pictures, rig, sheets
+    im = pictures.read(library.image(video, name)).convert("RGBA")
+
+    def on(im, ground="#6E7078"):
+        out = Image.new("RGBA", im.size, ground)
+        out.alpha_composite(im.convert("RGBA"))
+        return out
+    if library.told(video, name):
+        was = library.cutout(video, name)
+        a, b = (np.asarray(on(x).convert("RGB"), np.float32) for x in (was, im))
+        r = min(150, min(im.size) // 2 - 1)
+        off = cutting.box(np.abs(cutting.box(a - b, 2)).sum(-1), r) if r > 0 else np.zeros(im.size[::-1])
+        y, x = (int(np.clip(v, r, end - r - 1)) for v, end in zip(np.unravel_index(off.argmax(), off.shape), off.shape)) if r > 0 else (0, 0)
+        near = (x - r, y - r, x + r, y + r) if r > 0 else (0, 0, *im.size)
+        rows = [sheets.stack([*(sheets.small(on(p), 420, 420) for p in (was, im)), *(sheets.small(on(p).crop(near), 420, 420) for p in (was, im))], down=False, gap=6)]
+    else:
+        rows = [sheets.stack([sheets.small(on(im, c), 420, 420) for c in ("#15161A", "#F2F0EA")], down=False, gap=6)]
+        if over := library.drawn_over(video, name):
+            whole = pictures.read(library.image(video, over)).convert("RGBA")
+            whole.alpha_composite(im.resize(whole.size))
+            rows[0] = sheets.stack([rows[0], sheets.small(whole, 840, 420)], down=False, gap=6)
+    said = [sheets.Tile(rows[0], f"{name}  {im.width}×{im.height} px" + (f"  {row.said}" if row else ""))]
+    if (folder := library.folder(video, name) / "rig").is_dir():
+        r, tiles = rig.Rig(folder), []
+        for what in (n for n in r.said if n != rig.BODY):
+            for by in (-BEND, BEND) if what in r.joints else (-TURN, TURN):
+                own = r.turned(what, by)
+                boxes = [r.reach(what, o) for o in (own, {})]
+                x0, y0, x1, y1 = (f(b[i] for b in boxes) for i, f in enumerate((min, min, max, max)))
+                side = max(x1 - x0, y1 - y0, 0.25 * max(r.size)) * 1.2
+                at = ((x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side)
+                tiles.append(sheets.Tile(sheets.small(on(r.picture(own, at, 340 / side)), 340, 340), f"{what} {by:+d}°"))
+        said.append(sheets.Tile(sheets.grid(tiles, 6, 6), "ما يتحرك منه، مدارًا في الجهتين"))
+    return [sheets.grid([t], 1) for t in said]
 
 
 def run_all(video, given: list[str]) -> int:
-    from lib import library, pictures, sheets
+    from lib import drawing, library, sheets
     from lib.script import plan_of
-    names, fails, tiles = [], [], []
+    names, rows, fails, tiles = [], {}, [], []
     for x in given:
-        names += [n for n, e in plan_of(video, x).elements.items() if e.source == "drawn" and due(video, n)] if re.fullmatch(r"C\d{2}", x) else [x]
-    for name in dict.fromkeys(names):
-        try:
-            over = draw(video, name)
-            print(f"ok {name}", flush=True)
-        except paths.Fail as e:
-            fails.append(f"{name}: {e}")
+        if not re.fullmatch(r"C\d{2}", x):
+            names.append(x)
             continue
-        import images
-        tiles.append(sheets.Tile(images.shown(video, name), name))
-        if over:
-            whole = pictures.read(library.image(video, over)).convert("RGBA")
-            whole.alpha_composite(pictures.read(library.image(video, name)).convert("RGBA").resize(whole.size))
-            tiles.append(sheets.Tile(sheets.small(whole, 860, 420), f"{name} over {over}"))
+        for n, e in plan_of(video, x).elements.items():
+            rows[n] = e
+            if e.source != "drawn" and not library.told(video, n):
+                fails.append(f"{n}: not cut out of its picture yet: images.py cut {video} {x}" if e.source != "library" else f"{n}: no chapter made it")
+            elif drawing.due(video, n):
+                names.append(n)
+    names = list(dict.fromkeys(names))
+    with ProcessPoolExecutor(min(os.cpu_count() or 1, 4, max(len(names), 1))) as pool:
+        for name, said, why, refused, steps in pool.map(draw, [video] * len(names), names):
+            for step in refused:
+                record.failed(video, "VectorCraft", *step, name)
+            if why:
+                fails.append(f"{name}: {why}")
+                continue
+            record.passed(video, "VectorCraft", name, steps)
+            tiles += seen(video, name, rows.get(name))
+            print(f"ok {name}: {said['shapes']} shapes", flush=True)
+            if name in rows and rows[name].acts and not (library.folder(video, name) / "rig").is_dir():
+                fails.append(f"{name}: its row has {', '.join(rows[name].acts)}, and no joint and no part in {library.folder(video, name) / 'drawing.jsonl'} says what moves")
     if tiles:
-        sheets.together("the drawings", sheets.pages([sheets.grid([t], 1) for t in tiles], video / "elements" / "drawings.png", 4), ASKED)
-    print("\n".join(f"FAIL {f}" for f in fails) or "every drawing is as its script makes it")
+        sheets.together("the drawings", sheets.pages(tiles, video / "elements" / "drawings.png", 4), ASKED)
+    print("\n".join(f"FAIL {f}" for f in fails) or "every element is drawn as it is now")
     return 1 if fails else 0
 
 
